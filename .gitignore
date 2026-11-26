@@ -10,3 +10,8 @@ storage/
 
 # Vite dependency cache
 client/.vite/
+
+# Playwright (KAN-77)
+playwright-report/
+test-results/
+blob-report/

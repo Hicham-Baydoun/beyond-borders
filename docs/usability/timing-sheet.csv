@@ -1,0 +1,11 @@
+requirement,participant,age_group,date,attempt,start_time,end_time,duration_mm_ss,limit_mm_ss,asked_for_help,completed,passed,slowest_step,notes
+NFR-USA-01,P1,,,1,,,,10:00,no,,,,
+NFR-USA-01,P2,,,1,,,,10:00,no,,,,
+NFR-USA-01,P3,,,1,,,,10:00,no,,,,
+NFR-USA-01,P4,,,1,,,,10:00,no,,,,
+NFR-USA-01,P5,,,1,,,,10:00,no,,,,
+NFR-USA-02,Agent,trained,,1,,,,05:00,no,,,,
+NFR-USA-02,Agent,trained,,2,,,,05:00,no,,,,
+NFR-USA-02,Agent,trained,,3,,,,05:00,no,,,,
+NFR-USA-02,Agent,trained,,4,,,,05:00,no,,,,
+NFR-USA-02,Agent,trained,,5,,,,05:00,no,,,,

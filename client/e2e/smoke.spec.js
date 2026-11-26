@@ -1,0 +1,91 @@
+// Smoke suite (NFR-COM-01, KAN-77) and the 360 px rule (KAN-84):
+// every page opens on every engine, and on a 360 px phone nothing scrolls sideways.
+// When a module ships a page (search, package details, booking, My bookings), add it to PUBLIC_PAGES
+// or STAFF_PAGES; the booking flow up to the payment redirect is added with M4/M5.
+import { expect, test } from '@playwright/test';
+import { E2E_ADMIN, E2E_AGENT } from './accounts.js';
+
+const PUBLIC_PAGES = [
+  { path: '/', heading: null }, // the home page heading animates; checked separately below
+  { path: '/login', heading: 'Welcome back' },
+  { path: '/register', heading: /Create/i },
+  { path: '/forgot-password', heading: 'Forgot your password?' },
+  { path: '/reset-password', heading: 'Choose a new password' },
+  { path: '/search', heading: 'Explore trips' },
+  { path: '/credits', heading: /credits/i },
+  { path: '/no-such-page', heading: 'This page went off the map' },
+];
+
+const STAFF_PAGES = [
+  { path: '/admin', heading: /Good (morning|afternoon|evening)/ },
+  { path: '/admin/staff', heading: 'Staff accounts' },
+  { path: '/admin/maintenance', heading: 'Planned maintenance' },
+  { path: '/agent/customers', heading: 'Customers' },
+];
+
+// The page must not be wider than the window (staff tables scroll inside their own box instead).
+async function expectNoSidewaysScroll(page) {
+  const { scrollWidth, innerWidth } = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+  }));
+  expect(scrollWidth, `page is ${scrollWidth}px wide in a ${innerWidth}px window`).toBeLessThanOrEqual(innerWidth);
+}
+
+async function logIn(page, account) {
+  await page.goto('/login');
+  await page.getByLabel('Email').fill(account.email);
+  await page.locator('input[type="password"]').fill(account.password);
+  await page.getByRole('button', { name: 'Log in' }).click();
+}
+
+test.describe('public pages', () => {
+  for (const { path, heading } of PUBLIC_PAGES) {
+    test(`${path} opens without sideways scrolling`, async ({ page }) => {
+      const errors = [];
+      page.on('pageerror', (err) => errors.push(err.message));
+      await page.goto(path);
+      await expect(page.getByRole('main')).toBeVisible();
+      if (heading) await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
+      await expectNoSidewaysScroll(page);
+      expect(errors, 'JavaScript errors on the page').toEqual([]);
+    });
+  }
+
+  test('home page shows the brand and the way in', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expectNoSidewaysScroll(page);
+  });
+
+  test('forgot password answers the same for any email (FR-ACC-05)', async ({ page }) => {
+    await page.goto('/forgot-password');
+    await page.getByLabel('Email').fill(`nobody-${Date.now()}@example.com`);
+    await page.getByRole('button', { name: 'Send me a link' }).click();
+    await expect(page.getByText('Check your inbox')).toBeVisible();
+  });
+});
+
+test.describe('staff area', () => {
+  test('administrator logs in, lands on the dashboard and every built page fits the screen', async ({ page }) => {
+    await logIn(page, E2E_ADMIN);
+    await expect(page).toHaveURL(/\/admin$/);
+    for (const { path, heading } of STAFF_PAGES) {
+      await page.goto(path);
+      await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
+      await expectNoSidewaysScroll(page);
+    }
+    // The staff table is there and holds the logged-in administrator.
+    await page.goto('/admin/staff');
+    await expect(page.getByRole('table', { name: 'Staff accounts' })).toBeVisible();
+    await expect(page.getByRole('cell', { name: new RegExp(E2E_ADMIN.email) })).toBeVisible();
+  });
+
+  test('an agent cannot open administration pages (FR-ACC-04)', async ({ page }) => {
+    await logIn(page, E2E_AGENT);
+    await expect(page).toHaveURL(/\/agent$/);
+    await page.goto('/admin/staff');
+    await expect(page.getByRole('heading', { name: 'Staff accounts' })).toHaveCount(0);
+    await expectNoSidewaysScroll(page);
+  });
+});

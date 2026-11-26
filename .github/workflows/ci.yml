@@ -51,11 +51,14 @@ jobs:
         working-directory: server
       - name: Lint
         run: npm run lint -w server
+      # NFR-MNT-01 (KAN-80): twelve modules, each with its required files and a README purpose.
+      - name: Module structure
+        run: npm run check:modules
       - name: Tests
         run: npm test -w server
 
   client:
-    name: Client - tests and build
+    name: Client - lint, tests and build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -64,10 +67,59 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci
+      - name: Lint
+        run: npm run lint -w client
+      # NFR-SEC-01 (KAN-73): no plain http:// asset or link in the client.
+      - name: No mixed content
+        run: npm run check:mixed-content
       - name: Tests
         run: npm test -w client
       - name: Build
         run: npm run build -w client
+
+  # NFR-COM-01 (KAN-77) and the 360 px rule (KAN-84): every page on Chromium, Firefox, WebKit
+  # and a 360x740 phone. Playwright starts the API (against this job's own PostgreSQL) and Vite.
+  e2e:
+    name: Browsers - Playwright smoke suite
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: bbtms
+          POSTGRES_PASSWORD: bbtms
+          POSTGRES_DB: bbtms_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U bbtms"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://bbtms:bbtms@localhost:5432/bbtms_test
+      E2E_DATABASE_URL: postgresql://bbtms:bbtms@localhost:5432/bbtms_test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Prepare the database
+        run: npx prisma generate && npx prisma migrate deploy
+        working-directory: server
+      - name: Install browsers
+        run: npx playwright install --with-deps chromium firefox webkit
+        working-directory: client
+      - name: Smoke suite
+        run: npm run e2e
+      - name: Keep the report when something fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: client/playwright-report
+          retention-days: 7
 
   security:
     name: Security - dependencies and secrets

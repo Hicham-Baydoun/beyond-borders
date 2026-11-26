@@ -1,0 +1,15 @@
+{
+  "root": true,
+  "env": { "browser": true, "es2022": true },
+  "extends": ["eslint:recommended", "plugin:react/recommended", "plugin:react/jsx-runtime", "plugin:react-hooks/recommended"],
+  "parserOptions": { "ecmaVersion": 2022, "sourceType": "module", "ecmaFeatures": { "jsx": true } },
+  "settings": { "react": { "version": "18.3" } },
+  "rules": {
+    "no-unused-vars": ["error", { "argsIgnorePattern": "^_" }],
+    "react/prop-types": "off",
+    "react/no-unescaped-entities": "off"
+  },
+  "overrides": [
+    { "files": ["*.test.js", "e2e/**/*.js", "playwright.config.js", "vite.config.js", "tailwind.config.js", "postcss.config.js"], "env": { "node": true } }
+  ]
+}

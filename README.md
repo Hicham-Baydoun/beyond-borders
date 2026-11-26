@@ -71,6 +71,28 @@ Rules for the shared database:
 - Never commit `.env`. Never paste the connection string in the repo or in Jira.
 - Automated tests use your **local** `bbtms_test` database, never the shared one.
 
+## Checks you can run before opening a PR
+
+```powershell
+npm run lint                  # ESLint, server and client (0 errors required)
+npm test                      # server tests (local bbtms_test database)
+npm test -w client            # client unit tests
+npm run check:modules         # twelve modules, each with its files and README (NFR-MNT-01)
+npm run check:mixed-content   # no plain http:// URL in the client (NFR-SEC-01)
+npm run e2e                   # Playwright: every page on Chromium, Firefox, WebKit and a 360 px phone
+```
+
+First time only for `e2e`: `npx playwright install chromium firefox webkit` (inside `client/`). It starts the
+API and Vite itself, against the local test database, never the shared one.
+
+## Docs
+
+- [docs/style-guide.md](docs/style-guide.md): where code goes, naming, error messages, commits and PRs. Read it first.
+- [docs/operations/https.md](docs/operations/https.md) and [deploy/nginx.conf](deploy/nginx.conf): HTTPS on the pilot server.
+- [docs/operations/monitoring.md](docs/operations/monitoring.md): Uptime Kuma and planned-maintenance notices.
+- [docs/usability/](docs/usability/README.md): kit for the usability sessions.
+- [docs/test-results/](docs/test-results/browser-checklist.md): browser checklist and test records.
+
 ## Team rules (SRS Sections 4.4 and 5.4)
 
 - Every change goes through a branch and is reviewed by a second team member before merge.

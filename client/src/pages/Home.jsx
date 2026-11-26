@@ -64,6 +64,8 @@ function WindowView() {
               width={v.photo.width}
               height={v.photo.height}
               decoding="async"
+              // React 18 passes only the lowercase attribute through (camelCase arrives in React 19).
+              // eslint-disable-next-line react/no-unknown-property
               fetchpriority={n === 0 ? 'high' : 'low'}
               className={cx(
                 'absolute inset-0 h-full w-full object-cover transition-opacity duration-[1400ms]',
@@ -189,7 +191,9 @@ function DeparturesBoard() {
   const [active, setActive] = useState(departures[0].code);
   const current = departures.find((d) => d.code === active);
   return (
-    <section className="on-night bg-night text-paper" aria-labelledby="board-title">
+    // overflow-x-clip: the spinning seal on the postcard pokes past the window edge at 1280 px and made the
+    // page scroll sideways (KAN-84). "clip", unlike "hidden", keeps the sticky postcard working.
+    <section className="on-night overflow-x-clip bg-night text-paper" aria-labelledby="board-title">
       <div ref={ref} className="container-page py-20 sm:py-28">
         <div className="flex flex-wrap items-end justify-between gap-6">
           <div>

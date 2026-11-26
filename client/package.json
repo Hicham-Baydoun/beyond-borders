@@ -7,20 +7,26 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test src/lib/"
+    "test": "node --test src/lib/",
+    "lint": "eslint src e2e --ext .js,.jsx",
+    "e2e": "playwright test"
   },
   "dependencies": {
-    "react": "18.3.1",
-    "react-dom": "18.3.1",
-    "react-router-dom": "6.30.6",
     "@bb/shared": "0.1.0",
     "@hookform/resolvers": "3.9.1",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
     "react-hook-form": "7.92.0",
+    "react-router-dom": "6.30.6",
     "zod": "3.23.8"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.1",
     "@vitejs/plugin-react": "6.3.0",
     "autoprefixer": "10.7.0",
+    "eslint": "8.57.1",
+    "eslint-plugin-react": "7.37.5",
+    "eslint-plugin-react-hooks": "5.2.0",
     "postcss": "8.5.33",
     "tailwindcss": "3.4.15",
     "vite": "8.3.8"
