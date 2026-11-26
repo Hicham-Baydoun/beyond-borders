@@ -35,11 +35,26 @@ const token = z.object({ token: z.string().min(10).max(200) });
 
 const resend = z.object({ email });
 
+// FR-ACC-05 (and the set-password link for new staff, FR-ACC-06). The client form adds a "repeat" field.
+const resetPassword = z.object({ token: z.string().min(10).max(200), newPassword });
+
+// FR-ACC-06: staff accounts. Only staff roles; customers register themselves or are created by agents (M7).
+const staffRole = z.enum(['AGENT', 'ADMINISTRATOR'], { errorMap: () => ({ message: 'Choose Travel agent or Administrator.' }) });
+const fullName = z.string({ required_error: 'Enter the full name.' }).trim().min(2, 'Enter the full name.').max(120);
+const staffCreate = z.object({ fullName, email, role: staffRole });
+const staffUpdate = z
+  .object({ fullName: fullName.optional(), role: staffRole.optional() })
+  .refine((v) => v.fullName !== undefined || v.role !== undefined, 'Change the name or the role, then save.');
+
 module.exports = {
   registerSchema: register,
   loginSchema: login,
   tokenSchema: token,
   emailOnlySchema: resend,
+  resetPasswordSchema: resetPassword,
+  staffCreateSchema: staffCreate,
+  staffUpdateSchema: staffUpdate,
+  STAFF_ROLES: staffRole.options,
   newPassword,
   PASSWORD_RULE,
   PASSWORD_HINT: 'At least 8 characters, with at least one letter and one digit.',

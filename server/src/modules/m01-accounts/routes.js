@@ -28,4 +28,17 @@ router.post('/auth/login', publicRoute, authLimiter, validate({ body: schemas.lo
 router.post('/auth/logout', publicRoute, controller.logout);
 router.get('/auth/me', requireRole(Roles.CUSTOMER, Roles.AGENT, Roles.ADMINISTRATOR), controller.me);
 
+// FR-ACC-05 forgotten password (also completes staff invitations)
+router.post('/auth/password/forgot', publicRoute, authLimiter, validate({ body: schemas.resend }), controller.forgotPassword);
+router.post('/auth/password/reset', publicRoute, authLimiter, validate({ body: schemas.resetPassword }), controller.resetPassword);
+
+// FR-ACC-06 staff accounts, administrator only
+const admin = requireRole(Roles.ADMINISTRATOR);
+const idParam = validate({ params: schemas.idParam });
+router.get('/staff', admin, controller.listStaff);
+router.post('/staff', admin, validate({ body: schemas.staffCreate }), controller.createStaff);
+router.patch('/staff/:id', admin, idParam, validate({ body: schemas.staffUpdate }), controller.updateStaff);
+router.post('/staff/:id/deactivate', admin, idParam, controller.deactivateStaff);
+router.post('/staff/:id/invitation', admin, idParam, controller.resendStaffInvitation);
+
 module.exports = router;

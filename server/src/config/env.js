@@ -18,6 +18,8 @@ const schema = z.object({
   SMTP_PORT: z.coerce.number().default(1025),
   MAIL_FROM: z.string().default('Beyond Borders <no-reply@bbtravel.test>'),
   CLIENT_URL: z.string().default('http://localhost:5173'),
+  // The agency's local time, for rules like 'maintenance only between 00:00 and 06:00' (NFR-AVA-01).
+  TIME_ZONE: z.string().default('Asia/Beirut'),
   ALLOW_CLOCK_CONTROL: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
 });
 

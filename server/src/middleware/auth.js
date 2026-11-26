@@ -11,8 +11,16 @@ const Roles = Object.freeze({
   ADMINISTRATOR: 'ADMINISTRATOR',
 });
 
+// Why there is no user: the session guard (middleware/sessionGuard.js) may have just ended it.
+const ENDED = {
+  SESSION_EXPIRED: 'You were logged out after 30 minutes without activity. Log in again to continue.',
+  SESSION_ENDED: 'Your session has ended. Log in again to continue.',
+};
+const notLoggedIn = (req) =>
+  req.sessionEnded ? unauthorized(ENDED[req.sessionEnded], { code: req.sessionEnded }) : unauthorized();
+
 function requireAuth(req, _res, next) {
-  if (!req.session?.user) return next(unauthorized());
+  if (!req.session?.user) return next(notLoggedIn(req));
   next();
 }
 
@@ -20,7 +28,7 @@ function requireAuth(req, _res, next) {
 function requireRole(...allowed) {
   return function requireRoleCheck(req, _res, next) {
     const user = req.session?.user;
-    if (!user) return next(unauthorized());
+    if (!user) return next(notLoggedIn(req));
     if (!allowed.includes(user.role)) return next(forbidden('Your role cannot use this function. Ask an administrator if you need access.'));
     next();
   };

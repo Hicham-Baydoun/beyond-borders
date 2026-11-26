@@ -34,7 +34,7 @@ export default function Dashboard() {
                 </span>
                 <span className="min-w-0">
                   <span className="block font-display text-xl text-primary-900">{item.label}</span>
-                  <span className="mt-1 block text-xs text-primary-500">Being built in {item.ticket}</span>
+                  <span className="mt-1 block text-xs text-primary-500">{item.built ? 'Open' : `Being built in ${item.ticket}`}</span>
                 </span>
                 <span aria-hidden="true" className="ml-auto self-center text-primary-400 transition-transform group-hover:translate-x-1">→</span>
               </Link>

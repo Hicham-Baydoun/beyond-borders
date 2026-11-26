@@ -91,19 +91,21 @@ enum EmailStatus {
 // ---------- Users (M1, M7) ----------
 
 model Customer {
-  id               Int           @id @default(autoincrement())
-  fullName         String
-  email            String        @unique
-  phone            String
-  phoneDigits      String // normalized digits for search (FR-CUS-02)
-  passwordHash     String?       // null until an agent-created customer sets a password
-  status           AccountStatus @default(UNCONFIRMED)
-  failedLoginCount Int           @default(0)
-  lockedUntil      DateTime?
-  createdByStaffId Int?
-  createdByStaff   StaffUser?    @relation("CustomerCreatedBy", fields: [createdByStaffId], references: [id])
-  createdAt        DateTime      @default(now())
-  updatedAt        DateTime      @updatedAt
+  id                Int           @id @default(autoincrement())
+  fullName          String
+  email             String        @unique
+  phone             String
+  phoneDigits       String // normalized digits for search (FR-CUS-02)
+  passwordHash      String? // null until an agent-created customer sets a password
+  status            AccountStatus @default(UNCONFIRMED)
+  failedLoginCount  Int           @default(0)
+  lockedUntil       DateTime?
+  // Sessions that began before this time end on their next request (password reset, FR-ACC-05).
+  sessionsRevokedAt DateTime?
+  createdByStaffId  Int?
+  createdByStaff    StaffUser?    @relation("CustomerCreatedBy", fields: [createdByStaffId], references: [id])
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
 
   bookings Booking[]
   tokens   AuthToken[]
@@ -113,22 +115,25 @@ model Customer {
 }
 
 model StaffUser {
-  id               Int           @id @default(autoincrement())
-  fullName         String
-  email            String        @unique
-  passwordHash     String?
-  role             StaffRole
-  status           AccountStatus @default(ACTIVE)
-  failedLoginCount Int           @default(0)
-  lockedUntil      DateTime?
-  createdAt        DateTime      @default(now())
-  updatedAt        DateTime      @updatedAt
+  id                Int           @id @default(autoincrement())
+  fullName          String
+  email             String        @unique
+  passwordHash      String?
+  role              StaffRole
+  status            AccountStatus @default(ACTIVE)
+  failedLoginCount  Int           @default(0)
+  lockedUntil       DateTime?
+  // Sessions that began before this time end on their next request (FR-ACC-05, FR-ACC-06).
+  sessionsRevokedAt DateTime?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
 
-  customersCreated Customer[]       @relation("CustomerCreatedBy")
-  bookingsCreated  Booking[]        @relation("BookingCreatedBy")
-  paymentsRecorded Payment[]        @relation("PaymentRecordedBy")
-  documents        TravelDocument[]
-  tokens           AuthToken[]
+  maintenanceNotices MaintenanceNotice[]
+  customersCreated   Customer[]          @relation("CustomerCreatedBy")
+  bookingsCreated    Booking[]           @relation("BookingCreatedBy")
+  paymentsRecorded   Payment[]           @relation("PaymentRecordedBy")
+  documents          TravelDocument[]
+  tokens             AuthToken[]
 
   @@map("staff_user")
 }
@@ -370,6 +375,24 @@ model EmailMessage {
 
   @@index([status, nextTryAt])
   @@map("email_message")
+}
+
+// Planned maintenance (NFR-AVA-01): announced at least 24 h ahead, only between 00:00 and 06:00 local time.
+model MaintenanceNotice {
+  id          Int       @id @default(autoincrement())
+  startsAt    DateTime
+  endsAt      DateTime
+  message     String    @db.VarChar(300)
+  createdById Int
+  createdBy   StaffUser @relation(fields: [createdById], references: [id])
+  createdAt   DateTime  @default(now())
+  cancelledAt DateTime?
+  // What really happened, recorded afterwards: the maintenance log.
+  actualStart DateTime?
+  actualEnd   DateTime?
+
+  @@index([endsAt])
+  @@map("maintenance_notice")
 }
 
 // Staging-only clock offset (SRS Section 9.2)

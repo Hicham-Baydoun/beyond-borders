@@ -6,7 +6,7 @@ const clock = require('../../lib/clock');
 const { newToken, hashToken } = require('../../lib/crypto');
 const mailer = require('../../lib/mailer');
 const { Events, emit } = require('../../lib/eventBus');
-const { badRequest, unauthorized, forbidden, conflict, gone, locked } = require('../../lib/errors');
+const { badRequest, unauthorized, forbidden, notFound, conflict, gone, locked } = require('../../lib/errors');
 const repo = require('./repository');
 
 const BCRYPT_COST = 12;
@@ -51,16 +51,19 @@ async function findAccountByEmail(email) {
   return null;
 }
 
-async function sendConfirmation(customer) {
+// One helper for every emailed link (FR-ACC-02, FR-ACC-05, FR-ACC-06, later FR-CUS-01).
+// Stores only the SHA-256 of the token and returns the link to put in the email.
+// owner: { customerId } or { staffId }
+async function issueToken(purpose, owner, minutes, pagePath) {
   const { token, tokenHash } = newToken();
-  await repo.createToken({
-    purpose: 'CONFIRM_EMAIL',
-    tokenHash,
-    expiresAt: new Date(clock.now().getTime() + CONFIRM_HOURS * 3_600_000),
-    customerId: customer.id,
-  });
-  const link = `${env.CLIENT_URL}/confirm?token=${encodeURIComponent(token)}`;
-  if (env.NODE_ENV === 'development') console.log(`[dev] Confirmation link for ${customer.email}: ${link}`);
+  await repo.createToken({ purpose, tokenHash, expiresAt: addMinutes(clock.now(), minutes), ...owner });
+  const link = `${env.CLIENT_URL}${pagePath}${pagePath.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`;
+  if (env.NODE_ENV === 'development') console.log(`[dev] ${purpose} link: ${link}`);
+  return link;
+}
+
+async function sendConfirmation(customer) {
+  const link = await issueToken('CONFIRM_EMAIL', { customerId: customer.id }, CONFIRM_HOURS * 60, '/confirm');
   await mailer.send({
     to: customer.email,
     subject: 'Confirm your Beyond Borders account',
@@ -161,13 +164,157 @@ async function login({ email, password }, meta = {}) {
   return user;
 }
 
-// Reloads the user so a deactivated account loses access on its next request.
+// Reloads the user on every API request (middleware/sessionGuard.js), so:
+// - a deactivated account loses access on its next click (FR-ACC-06, TC-ACC-06-03);
+// - a role change applies on the next request (TC-ACC-06-02);
+// - a password reset ends sessions started before it (FR-ACC-05).
+// sessionData.loginAt is the login time in ms; sessions from before it was recorded count as 0.
 async function getSessionUser(sessionData) {
   if (!sessionData) return null;
   const account =
     sessionData.kind === 'STAFF' ? await repo.findStaffById(sessionData.id) : await repo.findCustomerById(sessionData.id);
   if (!account || account.status !== 'ACTIVE') return null;
+  if (account.sessionsRevokedAt && (sessionData.loginAt ?? 0) < account.sessionsRevokedAt.getTime()) return null;
   return sessionUser(sessionData.kind, account);
 }
 
-module.exports = { register, confirmEmail, resendConfirmation, login, getSessionUser, MSG };
+// ---------- FR-ACC-05 Forgotten password ----------
+
+const RESET_MINUTES = 30;
+const SET_PASSWORD_HOURS = 24;
+
+Object.assign(MSG, {
+  resetBadLink: 'This password link is not valid. Check that you copied the whole link, or request a new one.',
+  resetUsed: 'This link has already been used. Request a new link if you still need to change your password.',
+  resetExpired: 'This link has expired. Request a new password link and use it within 30 minutes.',
+  setExpired: 'This invitation link has expired. Ask your administrator to send you a new one.',
+  resetDeactivated: 'This account has been deactivated. Contact your administrator.',
+});
+
+// Always ends the same way, whether or not the email has an account (no account enumeration).
+// Only active accounts get a link: unconfirmed customers must confirm first, deactivated users are refused.
+async function requestPasswordReset(email) {
+  const found = await findAccountByEmail(email);
+  if (!found || found.account.status !== 'ACTIVE') return;
+  const { kind, account } = found;
+  const owner = kind === 'STAFF' ? { staffId: account.id } : { customerId: account.id };
+  const link = await issueToken('RESET_PASSWORD', owner, RESET_MINUTES, '/reset-password');
+  await mailer.send({
+    to: account.email,
+    subject: 'Reset your Beyond Borders password',
+    text: `Hello ${account.fullName},\n\nSomeone (hopefully you) asked to reset your password. Choose a new one here:\n${link}\n\nThe link works once and expires in ${RESET_MINUTES} minutes. If you did not ask for this, ignore this email; your password stays the same.\n\nBeyond Borders Travel`,
+    html: `<p>Hello ${escapeHtml(account.fullName)},</p><p>Someone (hopefully you) asked to reset your password.</p><p><a href="${link}">Choose a new password</a></p><p>The link works once and expires in ${RESET_MINUTES} minutes. If you did not ask for this, ignore this email; your password stays the same.</p><p>Beyond Borders Travel</p>`,
+  });
+  emit(Events.PASSWORD_RESET_REQUESTED, { kind, id: account.id });
+}
+
+// Also completes the set-password invitation of new staff (purpose SET_PASSWORD).
+async function resetPassword({ token, newPassword }) {
+  const record = await repo.findToken(hashToken(token));
+  if (!record || !['RESET_PASSWORD', 'SET_PASSWORD'].includes(record.purpose)) throw badRequest(MSG.resetBadLink);
+  if (record.usedAt) throw conflict(MSG.resetUsed);
+  const now = clock.now();
+  if (record.expiresAt <= now) throw gone(record.purpose === 'SET_PASSWORD' ? MSG.setExpired : MSG.resetExpired);
+  const passwordHash = await bcrypt.hash(newPassword, BCRYPT_COST);
+  const result = await repo.useResetToken(record, passwordHash, now);
+  if (result === 'used') throw conflict(MSG.resetUsed);
+  if (result === 'deactivated') throw forbidden(MSG.resetDeactivated, { code: 'DEACTIVATED' });
+  const kind = record.staffId ? 'STAFF' : 'CUSTOMER';
+  emit(Events.PASSWORD_CHANGED, { kind, id: record.staffId ?? record.customerId, purpose: record.purpose });
+}
+
+// ---------- FR-ACC-06 Staff accounts (administrator only) ----------
+
+Object.assign(MSG, {
+  staffNotFound: 'We could not find this staff account. Refresh the list and try again.',
+  notYourself: 'You cannot deactivate your own account. Ask another administrator to do it.',
+  lastAdmin: 'This is the last active administrator. Make another person an administrator first.',
+  alreadyDeactivated: 'This account is already deactivated.',
+});
+
+// Never sends the password hash out; only whether a password has been set yet.
+const staffDto = ({ passwordHash, ...s }) => ({ ...s, hasPassword: Boolean(passwordHash) });
+
+async function listStaff() {
+  return (await repo.listStaff()).map(staffDto);
+}
+
+async function sendStaffInvitation(staff) {
+  const link = await issueToken('SET_PASSWORD', { staffId: staff.id }, SET_PASSWORD_HOURS * 60, '/reset-password?welcome=1');
+  const roleName = staff.role === 'ADMINISTRATOR' ? 'administrator' : 'travel agent';
+  return mailer.send({
+    to: staff.email,
+    subject: 'Your Beyond Borders staff account',
+    text: `Hello ${staff.fullName},\n\nAn account was created for you as ${roleName}. Choose your password here:\n${link}\n\nThe link works once and expires in ${SET_PASSWORD_HOURS} hours.\n\nBeyond Borders Travel`,
+    html: `<p>Hello ${escapeHtml(staff.fullName)},</p><p>An account was created for you as ${roleName}.</p><p><a href="${link}">Choose my password</a></p><p>The link works once and expires in ${SET_PASSWORD_HOURS} hours.</p><p>Beyond Borders Travel</p>`,
+  });
+}
+
+// actor: the logged-in administrator ({ id, name }), for the audit events (FR-ADM-01 listens to them).
+async function createStaff({ fullName, email, role }, actor) {
+  if (await findAccountByEmail(email)) throw conflict(MSG.duplicate.replace('Log in with it instead.', 'Use another email address.'));
+  let staff;
+  try {
+    staff = await repo.createStaff({ fullName, email, role, status: 'ACTIVE' });
+  } catch (err) {
+    if (err?.code === 'P2002') throw conflict('An account with this email already exists. Use another email address.');
+    throw err;
+  }
+  const emailSent = await sendStaffInvitation(staff);
+  emit(Events.STAFF_CREATED, { actor, staffId: staff.id, role });
+  return { staff: staffDto(staff), emailSent };
+}
+
+async function findStaffOrFail(id) {
+  const staff = await repo.findStaffById(id);
+  if (!staff) throw notFound(MSG.staffNotFound);
+  return staff;
+}
+
+async function updateStaff(id, changes, actor) {
+  const before = await findStaffOrFail(id);
+  const updated = await repo.changeStaffKeepingAnAdmin(id, changes);
+  if (updated === 'last_admin') throw conflict(MSG.lastAdmin);
+  const changed = Object.fromEntries(
+    Object.entries(changes).filter(([k, v]) => before[k] !== v).map(([k, v]) => [k, { from: before[k], to: v }]),
+  );
+  if (Object.keys(changed).length) emit(Events.STAFF_UPDATED, { actor, staffId: id, changed });
+  return staffDto(updated);
+}
+
+// The deactivated user's sessions end on their next request: getSessionUser refuses any non-active account.
+async function deactivateStaff(id, actor) {
+  if (id === actor.id) throw conflict(MSG.notYourself);
+  const before = await findStaffOrFail(id);
+  if (before.status === 'DEACTIVATED') throw conflict(MSG.alreadyDeactivated);
+  const updated = await repo.changeStaffKeepingAnAdmin(id, { status: 'DEACTIVATED', sessionsRevokedAt: clock.now() });
+  if (updated === 'last_admin') throw conflict(MSG.lastAdmin);
+  emit(Events.STAFF_DEACTIVATED, { actor, staffId: id });
+  return staffDto(updated);
+}
+
+// Sends a fresh set-password link, for a lost or expired invitation.
+async function resendStaffInvitation(id, actor) {
+  const staff = await findStaffOrFail(id);
+  if (staff.status !== 'ACTIVE') throw conflict('This account is deactivated, so it cannot get an invitation.');
+  if (staff.passwordHash) throw conflict('This person has already set a password. They can use "Forgot password" on the login page.');
+  const emailSent = await sendStaffInvitation(staff);
+  emit(Events.STAFF_INVITED, { actor, staffId: id });
+  return { emailSent };
+}
+
+module.exports = {
+  register,
+  confirmEmail,
+  resendConfirmation,
+  login,
+  getSessionUser,
+  requestPasswordReset,
+  resetPassword,
+  listStaff,
+  createStaff,
+  updateStaff,
+  deactivateStaff,
+  resendStaffInvitation,
+  MSG,
+};

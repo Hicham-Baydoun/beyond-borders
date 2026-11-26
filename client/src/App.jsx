@@ -13,10 +13,22 @@ import NotFound from './pages/NotFound.jsx';
 import Confirm from './pages/auth/Confirm.jsx';
 import Login from './pages/auth/Login.jsx';
 import Register from './pages/auth/Register.jsx';
+import ForgotPassword from './pages/auth/ForgotPassword.jsx';
+import ResetPassword from './pages/auth/ResetPassword.jsx';
 import Dashboard from './pages/staff/Dashboard.jsx';
+import Maintenance from './pages/admin/Maintenance.jsx';
+import Staff from './pages/admin/Staff.jsx';
+
+// Staff pages that exist. Every other menu entry shows ComingSoon with its Jira ticket.
+const builtPages = {
+  '/admin/staff': <Staff />,
+  '/admin/maintenance': <Maintenance />,
+};
 
 const Soon = (title, ticket) => <ComingSoon title={title} ticket={ticket} />;
-const route = (item) => <Route key={item.to} path={item.to.slice(1)} element={Soon(item.label, item.ticket)} />;
+const route = (item) => (
+  <Route key={item.to} path={item.to.slice(1)} element={builtPages[item.to] ?? Soon(item.label, item.ticket)} />
+);
 
 export default function App() {
   return (
@@ -29,6 +41,8 @@ export default function App() {
         <Route path="login" element={<Login />} />
         <Route path="register" element={<Register />} />
         <Route path="confirm" element={<Confirm />} />
+        <Route path="forgot-password" element={<ForgotPassword />} />
+        <Route path="reset-password" element={<ResetPassword />} />
         <Route path="credits" element={<Credits />} />
         <Route element={<RequireRole roles={['CUSTOMER']} />}>
           <Route path="my-bookings" element={Soon('My bookings', 'M4 Booking (KAN-9)')} />

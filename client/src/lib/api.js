@@ -8,11 +8,15 @@ export class ApiError extends Error {
   }
 }
 
-// A 401 outside /auth means the session ended (30 idle minutes, NFR-SEC-04): go to login and come back after.
-function sessionExpired() {
+// A 401 outside /auth means the user must log in (again), then come back to this page.
+// details.code says why, so the login page can explain it:
+//   SESSION_EXPIRED: 30 minutes without activity (NFR-SEC-04)
+//   SESSION_ENDED:   the account was deactivated or its password was reset (FR-ACC-05, FR-ACC-06)
+const REASON = { SESSION_EXPIRED: 'expired=1&', SESSION_ENDED: 'ended=1&' };
+function sessionEnded(code) {
   if (window.location.pathname === '/login') return;
   const next = encodeURIComponent(window.location.pathname + window.location.search);
-  window.location.assign(`/login?expired=1&next=${next}`);
+  window.location.assign(`/login?${REASON[code] ?? ''}next=${next}`);
 }
 
 export async function api(path, { method = 'GET', body } = {}) {
@@ -29,7 +33,7 @@ export async function api(path, { method = 'GET', body } = {}) {
   }
   const data = res.status === 204 ? null : await res.json().catch(() => null);
   if (!res.ok) {
-    if (res.status === 401 && !path.startsWith('/auth/')) sessionExpired();
+    if (res.status === 401 && !path.startsWith('/auth/')) sessionEnded(data?.details?.code);
     throw new ApiError(res.status, data?.error ?? 'Request failed.', data?.details);
   }
   return data;

@@ -13,7 +13,8 @@ export const publicMenus = {
   ],
 };
 
-// icon: a key of staffIcons in components/StaffLayout.jsx
+// icon: a key of `paths` in components/StaffLayout.jsx
+// built: true once the real page exists (App.jsx maps it); otherwise the route shows ComingSoon with the ticket.
 const frontDesk = {
   title: 'Front desk',
   items: [
@@ -30,7 +31,8 @@ const administration = {
   items: [
     { to: '/admin/catalog', label: 'Catalog', icon: 'globe', ticket: 'M2 Catalog (KAN-7)' },
     { to: '/admin/promotions', label: 'Promotions', icon: 'tag', ticket: 'FR-CAT-04 (KAN-29)' },
-    { to: '/admin/staff', label: 'Staff', icon: 'badge', ticket: 'FR-ACC-06 (KAN-25)' },
+    { to: '/admin/staff', label: 'Staff', icon: 'badge', ticket: 'FR-ACC-06 (KAN-25)', built: true },
+    { to: '/admin/maintenance', label: 'Maintenance', icon: 'moon', ticket: 'NFR-AVA-01 (KAN-72)', built: true },
     { to: '/admin/cancellation-policy', label: 'Cancellation rules', icon: 'scale', ticket: 'FR-ADM-04 (KAN-67)' },
     { to: '/admin/reports', label: 'Reports', icon: 'chart', ticket: 'M10 Reports (KAN-15)' },
     { to: '/admin/audit', label: 'Audit log', icon: 'list', ticket: 'FR-ADM-02 (KAN-66)' },

@@ -7,6 +7,7 @@ import { publicMenus, roleHome } from '../config/menus.js';
 import { useAuth } from '../lib/auth.jsx';
 import { api } from '../lib/api.js';
 import Logo, { LogoMark } from './Logo.jsx';
+import MaintenanceBanner from './MaintenanceBanner.jsx';
 import SettingsMenu, { PinIcon } from './SettingsMenu.jsx';
 import { useLocationPref } from '../lib/location.jsx';
 import { Button, cx, useToast } from './ui';
@@ -90,6 +91,9 @@ export default function Layout() {
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:bg-paper focus:px-4 focus:py-2">
         Skip to content
       </a>
+
+      {/* Planned maintenance notice for everyone (NFR-AVA-01); renders nothing when none is announced */}
+      <MaintenanceBanner />
 
       {/* Announcement strip: the visitor's location on the left */}
       <div className="on-night bg-night text-paper">

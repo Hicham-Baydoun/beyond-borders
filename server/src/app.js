@@ -10,6 +10,8 @@ const env = require('./config/env');
 const prisma = require('./lib/prisma');
 const clock = require('./lib/clock');
 const sessionMiddleware = require('./middleware/session');
+const { sessionGuard } = require('./middleware/sessionGuard');
+const { httpsOnly } = require('./middleware/httpsOnly');
 const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
 const modules = require('./modules');
 
@@ -18,6 +20,9 @@ const CLIENT_DIST = path.resolve(__dirname, '..', '..', 'client', 'dist');
 function createApp() {
   const app = express();
   app.set('trust proxy', 1); // one proxy in front (Render or Nginx), so req.ip is the real client
+  // NFR-SEC-01: plain-HTTP requests that came through the proxy are sent to HTTPS (production only).
+  app.use(httpsOnly({ enabled: env.NODE_ENV === 'production' }));
+  // Helmet's defaults include Strict-Transport-Security (1 year) and CSP upgrade-insecure-requests.
   app.use(helmet());
 
   // Basic flood protection for every route, applied before sessions so floods never reach the database.
@@ -42,6 +47,9 @@ function createApp() {
   app.get('/api/v1/health/live', (_req, res) => res.json({ status: 'ok' }));
 
   app.use(sessionMiddleware);
+  // Idle timeout, deactivation, password-reset logout and live roles (NFR-SEC-04, FR-ACC-05, FR-ACC-06).
+  // API requests only: the React app's static files never need the account.
+  app.use('/api', sessionGuard);
 
   const api = express.Router();
 
