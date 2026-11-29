@@ -19,14 +19,16 @@ function sessionEnded(code) {
   window.location.assign(`/login?${REASON[code] ?? ''}next=${next}`);
 }
 
+// body: a plain object (sent as JSON) or a FormData (file uploads; the browser sets the multipart header).
 export async function api(path, { method = 'GET', body } = {}) {
+  const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
   let res;
   try {
     res = await fetch(`/api/v1${path}`, {
       method,
       credentials: 'include',
-      headers: body ? { 'Content-Type': 'application/json' } : undefined,
-      body: body ? JSON.stringify(body) : undefined,
+      headers: body && !isForm ? { 'Content-Type': 'application/json' } : undefined,
+      body: body && !isForm ? JSON.stringify(body) : body,
     });
   } catch {
     throw new ApiError(0, 'We could not reach Beyond Borders. Check your internet connection and try again.');

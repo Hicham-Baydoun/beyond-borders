@@ -95,6 +95,16 @@ describe('FR-SRC-03 package details', () => {
   });
 });
 
+describe('one departure, for the booking page', () => {
+  test('shows dates, price and places left; a past departure is 404', async () => {
+    const res = await request(app).get(`/api/v1/departures/${dubai.departure.id}`).expect(200);
+    expect(res.body.departure).toMatchObject({ departureDate: '2027-04-15', placesLeft: 2, pricePerPerson: '720.00' });
+    expect(res.body.departure.package.destination.country).toBe('United Arab Emirates');
+    clock.setNow('2027-05-01T09:00:00Z');
+    await request(app).get(`/api/v1/departures/${dubai.departure.id}`).expect(404);
+  });
+});
+
 describe('FR-SRC-04 places left', () => {
   test('TC-SRC-04-01/02: only confirmed bookings and holds still running count; a hold that ends frees its places', async () => {
     const t = await f.trip({ name: 'Antalya', price: 890, departures: [['2027-07-03', '2027-07-09', 30]] });

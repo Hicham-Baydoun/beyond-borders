@@ -154,9 +154,12 @@ async function getBooking(reference, user) {
   const own = b && user.kind === 'CUSTOMER' && b.customerId === user.id;
   if (!b || !(own || isStaffRole(user.role))) throw notFound(MSG.bookingNotFound);
   const departure = await catalog().getDeparture(b.departureId);
+  const holdMs = b.status === 'PENDING' ? b.holdUntil.getTime() - clock.now().getTime() : 0;
   return {
     ...summaryDto(b),
-    holdActive: b.status === 'PENDING' && b.holdUntil > clock.now(),
+    holdActive: holdMs > 0,
+    // The countdown starts from the server's clock, so it stays right when testers move the staging clock.
+    holdSecondsLeft: Math.max(0, Math.floor(holdMs / 1000)),
     channel: b.channel,
     createdAt: b.createdAt,
     confirmedAt: b.confirmedAt,

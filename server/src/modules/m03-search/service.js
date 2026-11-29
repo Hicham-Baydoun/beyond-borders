@@ -65,4 +65,23 @@ async function packageDetails(id, { seeStaffView = false } = {}) {
   };
 }
 
-module.exports = { search, packageDetails };
+// One bookable departure, for the booking page: dates, today's price and places left.
+// 404 when it can't be booked any more (past, closed, or its package or destination archived).
+async function departureDetails(id) {
+  const d = await catalog.getDeparture(id);
+  const today = agencyToday();
+  const bookable = d && d.status === 'OPEN' && d.departureDate > today && d.package.status === 'ACTIVE' && d.package.destination.status === 'ACTIVE';
+  if (!bookable) throw notFound('This departure can no longer be booked. Choose another date.');
+  const [left, prices] = await Promise.all([bookings.placesLeft([id]), catalog.pricesFor([id], today)]);
+  const { id: packageId, title, durationDays, destination, photos } = d.package;
+  return {
+    id: d.id,
+    departureDate: d.departureDate,
+    returnDate: d.returnDate,
+    placesLeft: left.get(id) ?? 0,
+    ...priceView(prices.get(id)),
+    package: { id: packageId, title, durationDays, destination: { name: destination.name, country: destination.country }, photoUrl: photos[0]?.url ?? null },
+  };
+}
+
+module.exports = { search, packageDetails, departureDetails };

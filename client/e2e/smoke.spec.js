@@ -3,7 +3,7 @@
 // When a module ships a page (search, package details, booking, My bookings), add it to PUBLIC_PAGES
 // or STAFF_PAGES; the booking flow up to the payment redirect is added with M4/M5.
 import { expect, test } from '@playwright/test';
-import { E2E_ADMIN, E2E_AGENT, E2E_BRANCH, E2E_BRANCH_ADMIN } from './accounts.js';
+import { E2E_ADMIN, E2E_AGENT, E2E_BRANCH, E2E_BRANCH_ADMIN, E2E_CUSTOMER, E2E_TRIP } from './accounts.js';
 
 const PUBLIC_PAGES = [
   { path: '/', heading: null }, // the home page heading animates; checked separately below
@@ -19,6 +19,7 @@ const PUBLIC_PAGES = [
 const STAFF_PAGES = [
   { path: '/admin', heading: /Good (morning|afternoon|evening)/ },
   { path: '/admin/branches', heading: 'Branches' },
+  { path: '/admin/catalog', heading: 'Catalog' },
   { path: '/admin/staff', heading: 'Staff accounts' },
   { path: '/admin/maintenance', heading: 'Planned maintenance' },
   { path: '/agent/customers', heading: 'Customers' },
@@ -109,6 +110,35 @@ test.describe('staff area', () => {
     await expect(page).toHaveURL(/\/agent$/);
     await page.goto('/admin/staff');
     await expect(page.getByRole('heading', { name: 'Staff accounts' })).toHaveCount(0);
+    await expectNoSidewaysScroll(page);
+  });
+});
+
+test.describe('booking flow (FR-SRC-01, FR-SRC-03, FR-BKG-01)', () => {
+  test('a visitor finds a trip, logs in to book it, enters a traveler and reaches the payment step', async ({ page }) => {
+    await page.goto(`/search?destination=${encodeURIComponent(E2E_TRIP.destination)}`);
+    await page.getByRole('link', { name: new RegExp(E2E_TRIP.title) }).first().click();
+    await expect(page.getByRole('heading', { level: 1, name: E2E_TRIP.title })).toBeVisible();
+    await expectNoSidewaysScroll(page);
+
+    await page.getByRole('link', { name: 'Book now' }).first().click();
+    await expect(page.getByText('Please log in to book this trip.')).toBeVisible();
+    await page.getByLabel('Email').fill(E2E_CUSTOMER.email);
+    await page.locator('input[type="password"]').fill(E2E_CUSTOMER.password);
+    await page.getByRole('button', { name: 'Log in' }).click();
+
+    await expect(page.getByRole('heading', { level: 1, name: `Book ${E2E_TRIP.title}` })).toBeVisible();
+    await expectNoSidewaysScroll(page);
+    await page.getByLabel('Full name, as in the passport').fill('Smoke Traveler');
+    await page.getByLabel('Date of birth').fill('1990-05-01');
+    await page.getByLabel('Passport number').fill('SM1234567');
+    await page.getByLabel('Passport expiry date').fill('2035-01-01');
+    await page.getByRole('button', { name: 'Continue to payment' }).click();
+
+    await expect(page).toHaveURL(/\/bookings\/[A-Z0-9]{6}$/);
+    await expect(page.getByText('Places held for')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Pay by card' })).toBeVisible();
+    await expect(page.getByRole('cell', { name: '**567' })).toBeVisible(); // the customer sees a masked passport
     await expectNoSidewaysScroll(page);
   });
 });

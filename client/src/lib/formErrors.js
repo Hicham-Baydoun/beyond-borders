@@ -5,7 +5,8 @@
 
 /**
  * @param {{ status?: number, message?: string, details?: Record<string, string[] | string> }} err
- * @param {string[]} knownFields names of the fields on this form
+ * @param {string[]} knownFields names of the fields on this form. Nested names count too:
+ *   "travelers.1.passportExpiry" belongs to a form that has "travelers".
  * @returns {{ fields: Record<string, string>, form: string | null, retry: boolean }}
  */
 export function mapServerErrors(err, knownFields = []) {
@@ -15,7 +16,7 @@ export function mapServerErrors(err, knownFields = []) {
     for (const [name, messages] of Object.entries(err.details)) {
       const first = Array.isArray(messages) ? messages[0] : messages;
       if (typeof first !== 'string') continue;
-      if (knownFields.includes(name)) fields[name] = first;
+      if (knownFields.includes(name) || knownFields.some((k) => name.startsWith(`${k}.`))) fields[name] = first;
       else leftovers.push(first);
     }
   }

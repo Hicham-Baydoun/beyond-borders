@@ -35,8 +35,7 @@ const administration = {
   title: 'Administration',
   items: [
     { to: '/admin/branches', label: 'Branches', icon: 'branch', ticket: 'Branches', built: true, roles: ['SUPER_ADMIN'] },
-    { to: '/admin/catalog', label: 'Catalog', icon: 'globe', ticket: 'M2 Catalog (KAN-7)' },
-    { to: '/admin/promotions', label: 'Promotions', icon: 'tag', ticket: 'FR-CAT-04 (KAN-29)' },
+    { to: '/admin/catalog', label: 'Catalog', icon: 'globe', ticket: 'M2 Catalog (KAN-7)', built: true },
     { to: '/admin/staff', label: 'Staff', icon: 'badge', ticket: 'FR-ACC-06 (KAN-25)', built: true },
     { to: '/admin/maintenance', label: 'Maintenance', icon: 'moon', ticket: 'NFR-AVA-01 (KAN-72)', built: true },
     { to: '/admin/cancellation-policy', label: 'Cancellation rules', icon: 'scale', ticket: 'FR-ADM-04 (KAN-67)' },

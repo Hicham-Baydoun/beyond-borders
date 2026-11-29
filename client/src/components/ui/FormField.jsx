@@ -4,9 +4,11 @@ import { Input } from './Field.jsx';
 import Alert from './Alert.jsx';
 import Button from './Button.jsx';
 
+// The error of a field, also for nested names such as "travelers.1.passportNo".
+export const fieldError = (form, name) => name.split('.').reduce((e, key) => e?.[key], form.formState.errors)?.message;
+
 export function FormInput({ form, name, ...props }) {
-  const error = form.formState.errors[name]?.message;
-  return <Input {...form.register(name)} error={error} {...props} />;
+  return <Input {...form.register(name)} error={fieldError(form, name)} {...props} />;
 }
 
 // Form-level message (for example "Wrong email or password", or a 409 conflict with a retry action).

@@ -32,3 +32,10 @@ test('non-validation errors become a form-level message', () => {
 test('a network failure still gives a helpful message', () => {
   assert.equal(mapServerErrors(undefined, fields).form, 'Something went wrong. Please try again.');
 });
+
+test('a nested field error (one traveler of many) goes under that field', () => {
+  const err = { status: 400, message: 'x', details: { 'travelers.1.passportExpiry': ['The passport of Jad expires before the return date.'] } };
+  const out = mapServerErrors(err, ['departureId', 'travelers']);
+  assert.deepEqual(out.fields, { 'travelers.1.passportExpiry': 'The passport of Jad expires before the return date.' });
+  assert.equal(out.form, null);
+});

@@ -31,5 +31,6 @@ const searchQuery = z
 
 router.get('/search', publicRoute, validate({ query: searchQuery }), controller.search);
 router.get('/packages/:id', publicRoute, validate.id, controller.packageDetails);
+router.get('/departures/:id', publicRoute, validate.id, controller.departureDetails);
 
 module.exports = router;

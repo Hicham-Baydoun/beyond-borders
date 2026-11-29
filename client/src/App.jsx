@@ -19,10 +19,18 @@ import Dashboard from './pages/staff/Dashboard.jsx';
 import Maintenance from './pages/admin/Maintenance.jsx';
 import Staff from './pages/admin/Staff.jsx';
 import Branches from './pages/admin/Branches.jsx';
+import Catalog from './pages/admin/Catalog.jsx';
+import PackageEditor from './pages/admin/PackageEditor.jsx';
+import Search from './pages/trips/Search.jsx';
+import PackageDetails from './pages/trips/PackageDetails.jsx';
+import Book from './pages/booking/Book.jsx';
+import BookingSummary from './pages/booking/BookingSummary.jsx';
+import PaymentResult from './pages/booking/PaymentResult.jsx';
 
 // Staff pages that exist. Every other menu entry shows ComingSoon with its Jira ticket.
 const builtPages = {
   '/admin/branches': <Branches />,
+  '/admin/catalog': <Catalog />,
   '/admin/staff': <Staff />,
   '/admin/maintenance': <Maintenance />,
 };
@@ -45,8 +53,10 @@ export default function App() {
       {/* Public site: visitors and customers */}
       <Route element={<Layout />}>
         <Route index element={<Home />} />
-        <Route path="search" element={Soon('Explore trips', 'M3 Search (KAN-8)')} />
-        <Route path="packages/:id" element={Soon('Package details', 'M2 Catalog (KAN-7)')} />
+        <Route path="search" element={<Search />} />
+        <Route path="packages/:id" element={<PackageDetails />} />
+        {/* Visitors are sent to login by the page itself, with a booking message (FR-BKG-01) */}
+        <Route path="book/:departureId" element={<Book />} />
         <Route path="login" element={<Login />} />
         <Route path="register" element={<Register />} />
         <Route path="confirm" element={<Confirm />} />
@@ -55,6 +65,9 @@ export default function App() {
         <Route path="credits" element={<Credits />} />
         <Route element={<RequireRole roles={['CUSTOMER']} />}>
           <Route path="my-bookings" element={Soon('My bookings', 'M4 Booking (KAN-9)')} />
+          <Route path="bookings/:ref" element={<BookingSummary />} />
+          <Route path="payment/success" element={<PaymentResult outcome="success" />} />
+          <Route path="payment/cancelled" element={<PaymentResult outcome="cancelled" />} />
           <Route path="profile" element={Soon('Profile', 'M1 Accounts (KAN-6)')} />
         </Route>
 
@@ -71,6 +84,7 @@ export default function App() {
           <Route element={<RequireRole roles={ADMIN_ROLES} />}>
             <Route path="admin" element={<Dashboard />} />
             {staffPages.filter((p) => p.to.startsWith('/admin/')).map(route)}
+            <Route path="admin/catalog/packages/:id" element={<PackageEditor />} />
           </Route>
         </Route>
       </Route>

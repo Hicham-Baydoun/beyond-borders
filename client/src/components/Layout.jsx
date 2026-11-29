@@ -141,7 +141,8 @@ export default function Layout() {
         )}
       </header>
 
-      <main id="main" className={cx('flex-1', !isHome && 'container-page py-10 sm:py-14')}>
+      {/* min-w-0: without it Safari lets a wide table stretch the page sideways instead of scrolling in its own box */}
+      <main id="main" className={cx('min-w-0 flex-1', !isHome && 'container-page py-10 sm:py-14')}>
         <Outlet />
       </main>
 
