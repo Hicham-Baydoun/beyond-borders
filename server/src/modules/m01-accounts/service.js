@@ -388,6 +388,23 @@ async function listBranches(actor) {
   return (await repo.listBranches(where)).map(branchDto);
 }
 
+// For the dashboard (M10): each visible branch with its team, plus the head office (super admins).
+// A branch administrator gets only their own branch.
+async function branchTeams(actor) {
+  const [branches, { byRole, invited }] = await Promise.all([listBranches(actor), repo.activeStaffCounts()]);
+  const count = (branchId, role) => byRole.find((r) => r.branchId === branchId && r.role === role)?._count._all ?? 0;
+  const pending = (branchId) => invited.find((r) => r.branchId === branchId)?._count._all ?? 0;
+  return {
+    superAdmins: isSuper(actor) ? count(null, 'SUPER_ADMIN') : null,
+    branches: branches.map((b) => ({
+      ...b,
+      administrators: count(b.id, 'ADMINISTRATOR'),
+      agents: count(b.id, 'AGENT'),
+      invitationsPending: pending(b.id),
+    })),
+  };
+}
+
 async function findBranchOrFail(id) {
   const branch = await repo.findBranch(id);
   if (!branch) throw notFound(MSG.branchNotFound);
@@ -452,5 +469,6 @@ module.exports = {
   updateBranch,
   deactivateBranch,
   reactivateBranch,
+  branchTeams,
   MSG,
 };

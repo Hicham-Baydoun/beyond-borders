@@ -1,9 +1,11 @@
 // Staff overview for agents and administrators. Tiles come from config/menus.js, so new pages appear here too.
-// Each module replaces its tile's "being built" note when it ships; live figures arrive with M10 Reports.
+// Each module replaces its tile's "being built" note when it ships.
+// Administrators and super admins also get the figures at the top (Overview.jsx, from M10 Reports).
 import { Link } from 'react-router-dom';
 import { roleLabel, staffMenus } from '../../config/menus.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { StaffIcon } from '../../components/StaffLayout.jsx';
+import Overview from './Overview.jsx';
 
 const greeting = (h) => (h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening');
 
@@ -22,6 +24,8 @@ export default function Dashboard() {
         </h1>
         <p className="mt-3 text-primary-600">You are signed in as {roleLabel[user.role].toLowerCase()}. Here is everything you can open.</p>
       </header>
+
+      {(user.role === 'SUPER_ADMIN' || user.role === 'ADMINISTRATOR') && <Overview branchName={user.branchName} />}
 
       {groups.map((g) => (
         <section key={g.title} aria-labelledby={`g-${g.title}`}>

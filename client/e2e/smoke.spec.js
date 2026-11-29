@@ -71,6 +71,10 @@ test.describe('staff area', () => {
   test('super admin logs in, lands on the dashboard and every built page fits the screen', async ({ page }) => {
     await logIn(page, E2E_ADMIN);
     await expect(page).toHaveURL(/\/admin$/);
+    // Head office figures: company money and the branch table.
+    await expect(page.getByRole('heading', { name: 'Head office overview' })).toBeVisible();
+    await expect(page.getByText('Sales minus refunds')).toBeVisible();
+    await expect(page.getByRole('table', { name: 'Branches compared' })).toBeVisible();
     for (const { path, heading } of STAFF_PAGES) {
       await page.goto(path);
       await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
@@ -85,6 +89,10 @@ test.describe('staff area', () => {
   test('a branch administrator sees only their branch and cannot open Branches', async ({ page }) => {
     await logIn(page, E2E_BRANCH_ADMIN);
     await expect(page).toHaveURL(/\/admin$/);
+    // Their branch only: no company money, no branch table.
+    await expect(page.getByRole('heading', { name: `${E2E_BRANCH.name} at a glance` })).toBeVisible();
+    await expect(page.getByText('Sales minus refunds')).toHaveCount(0);
+    await expect(page.getByRole('table', { name: 'Branches compared' })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Branches' })).toHaveCount(0);
     await page.goto('/admin/staff');
     await expect(page.getByText(`The team at ${E2E_BRANCH.name}`)).toBeVisible();

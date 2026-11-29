@@ -156,6 +156,15 @@ const findBranch = (id) => prisma.branch.findUnique({ where: { id }, select: bra
 const createBranch = (data) => prisma.branch.create({ data, select: branchFields });
 const updateBranch = (id, data) => prisma.branch.update({ where: { id }, data, select: branchFields });
 
+// Active staff per branch and role, and how many of them have not set a password yet (invitation pending).
+const activeStaffCounts = async () => {
+  const [byRole, invited] = await Promise.all([
+    prisma.staffUser.groupBy({ by: ['branchId', 'role'], where: { status: 'ACTIVE' }, _count: { _all: true } }),
+    prisma.staffUser.groupBy({ by: ['branchId'], where: { status: 'ACTIVE', passwordHash: null }, _count: { _all: true } }),
+  ]);
+  return { byRole, invited };
+};
+
 // Closes a branch only if nobody active works there. The branch row is locked first, so a staff member
 // cannot be moved in while it closes (see lockOpenBranch). Returns the row or 'has_staff'.
 async function deactivateBranchIfEmpty(id) {
@@ -177,6 +186,7 @@ module.exports = {
   createBranch,
   updateBranch,
   deactivateBranchIfEmpty,
+  activeStaffCounts,
   findStaffByEmail,
   findCustomerByEmail,
   findStaffById,
