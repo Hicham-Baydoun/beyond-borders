@@ -8,11 +8,11 @@ import { staffCreateSchema, staffCreateWithBranchSchema, staffUpdateSchema, staf
 import { api } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useApiForm } from '../../lib/useApiForm.js';
-import { roleLabel } from '../../config/menus.js';
+import { STAFF_ROLES, roleLabel } from '../../config/menus.js';
 import { Alert, Badge, Button, ConfirmDialog, Modal, Select, Spinner, Table, useToast } from '../../components/ui';
 import { FormError, FormInput } from '../../components/ui/FormField.jsx';
 
-const roleOptions = ['AGENT', 'ADMINISTRATOR', 'SUPER_ADMIN'].map((value) => ({ value, label: roleLabel[value] }));
+const roleOptions = STAFF_ROLES.map((value) => ({ value, label: roleLabel[value] }));
 
 function StatusBadge({ member }) {
   if (member.status === 'DEACTIVATED') return <Badge tone="neutral" icon="–">Deactivated</Badge>;
@@ -245,7 +245,7 @@ export default function Staff() {
         onCreated={(r) => {
           setAdding(false);
           setState((s) => ({ ...s, staff: [...s.staff, r.staff] }));
-          if (r.message.includes('could not')) toast.error('Email not sent', r.message);
+          if (!r.emailSent) toast.error('Email not sent', r.message);
           else toast.success('Staff member added', r.message);
         }}
       />

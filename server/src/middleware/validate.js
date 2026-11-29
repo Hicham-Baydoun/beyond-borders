@@ -1,5 +1,6 @@
 // Validates req.body / req.query / req.params with a Zod schema.
 // Usage: router.post('/', validate({ body: schema }), handler)
+const { z } = require('zod');
 const { badRequest } = require('../lib/errors');
 
 function validate(schemas) {
@@ -15,5 +16,8 @@ function validate(schemas) {
     next();
   };
 }
+
+// For routes with :id, e.g. router.patch('/x/:id', validate.id, handler).
+validate.id = validate({ params: z.object({ id: z.coerce.number().int().positive() }) });
 
 module.exports = validate;

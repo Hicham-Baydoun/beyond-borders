@@ -1,11 +1,6 @@
 // M11 Administration and Audit: turns HTTP requests into service calls.
+const { handle, actor } = require('../../lib/http');
 const service = require('./service');
-
-// Express 4 does not forward rejected promises, so every handler goes through this.
-const handle = (fn) => (req, res, next) => Promise.resolve(fn(req, res)).catch(next);
-
-// Who did it, for the audit events.
-const actor = (req) => ({ kind: 'STAFF', id: req.session.user.id, name: req.session.user.name });
 
 module.exports = {
   // ---------- Maintenance notices (NFR-AVA-01) ----------

@@ -7,14 +7,9 @@
 // - gross profit needs the trip cost per traveler (KAN-97);
 // - net profit also needs branch expenses (KAN-98); the full report is KAN-99.
 const env = require('../../config/env');
-const clock = require('../../lib/clock');
+const { agencyToday } = require('../../lib/agencyTime');
 const accounts = require('../m01-accounts/service');
 const repo = require('./repository');
-
-// Today's date in the agency's time zone, as 'YYYY-MM-DD'.
-function agencyToday(now = clock.now(), timeZone = env.TIME_ZONE) {
-  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
-}
 
 const pad = (n) => String(n).padStart(2, '0');
 const lastDayOf = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate(); // m: 1-12
@@ -37,7 +32,7 @@ const COMING = [
   { key: 'netProfit', label: 'Net profit', needs: 'Branch expenses (rent, salaries)', tickets: ['KAN-98', 'KAN-99'] },
 ];
 
-async function overview(user, { period = 'month' } = {}) {
+async function overview(user, { period }) {
   const today = agencyToday();
   const range = periodRange(period, today);
   const isSuper = accounts.branchScope(user) === null;
@@ -86,4 +81,4 @@ async function overview(user, { period = 'month' } = {}) {
   };
 }
 
-module.exports = { overview, periodRange, agencyToday };
+module.exports = { overview, periodRange };

@@ -83,7 +83,6 @@ module.exports = {
   branchCreateSchema: branchCreate,
   branchUpdateSchema: branchUpdate,
   NEEDS_BRANCH,
-  STAFF_ROLES: staffRole.options,
   newPassword,
   PASSWORD_RULE,
   PASSWORD_HINT: 'At least 8 characters, with at least one letter and one digit.',

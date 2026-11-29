@@ -1,6 +1,7 @@
 // Loads and validates environment variables once at startup.
 require('dotenv').config();
 const { z } = require('zod');
+const { AGENCY_TIME_ZONE } = require('@bb/shared');
 
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -19,7 +20,7 @@ const schema = z.object({
   MAIL_FROM: z.string().default('Beyond Borders <no-reply@bbtravel.test>'),
   CLIENT_URL: z.string().default('http://localhost:5173'),
   // The agency's local time, for rules like 'maintenance only between 00:00 and 06:00' (NFR-AVA-01).
-  TIME_ZONE: z.string().default('Asia/Beirut'),
+  TIME_ZONE: z.string().default(AGENCY_TIME_ZONE),
   ALLOW_CLOCK_CONTROL: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
 });
 

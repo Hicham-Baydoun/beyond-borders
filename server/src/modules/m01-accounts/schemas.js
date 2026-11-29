@@ -23,5 +23,4 @@ module.exports = {
   staffListQuery: z.object({ branchId: z.coerce.number().int().positive().optional() }),
   branchCreate: branchCreateSchema,
   branchUpdate: branchUpdateSchema,
-  idParam: z.object({ id: z.coerce.number().int().positive() }),
 };

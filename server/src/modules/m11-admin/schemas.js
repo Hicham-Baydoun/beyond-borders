@@ -19,5 +19,4 @@ const maintenanceActual = z.object({ actualStart: isoDate('actual start time'), 
 module.exports = {
   maintenanceCreate,
   maintenanceActual,
-  idParam: z.object({ id: z.coerce.number().int().positive() }),
 };

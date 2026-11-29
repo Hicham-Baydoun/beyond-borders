@@ -35,7 +35,7 @@ router.post('/auth/password/reset', publicRoute, authLimiter, validate({ body: s
 // FR-ACC-06 staff accounts. Administrators and super admins; the service limits a branch administrator
 // to the agents of their own branch.
 const admin = requireRole(Roles.ADMINISTRATOR);
-const idParam = validate({ params: schemas.idParam });
+const idParam = validate.id;
 router.get('/staff', admin, validate({ query: schemas.staffListQuery }), controller.listStaff);
 router.post('/staff', admin, validate({ body: schemas.staffCreate }), controller.createStaff);
 router.patch('/staff/:id', admin, idParam, validate({ body: schemas.staffUpdate }), controller.updateStaff);

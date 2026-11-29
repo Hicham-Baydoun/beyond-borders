@@ -3,12 +3,11 @@
 // Storing:  const { passportNoEncrypted, passportLast3 } = protectPassport(input.passportNo);
 // Sending:  res.json(toTravelerDto(traveler, req.session.user.role));
 //
-// - Agents and administrators see the full number (decrypted here, only for them).
+// - Staff (agents, administrators, super admins) see the full number (decrypted here, only for them).
 // - Customers see only the last 3 characters, as "**372", in the page AND in the raw API response.
 // - The encrypted value never leaves the server, whoever asks.
+const { isStaffRole } = require('@bb/shared');
 const { encrypt, decrypt } = require('./crypto');
-
-const STAFF_ROLES = new Set(['AGENT', 'ADMINISTRATOR']);
 
 // Passport numbers are stored upper-case without spaces, so "lr 1048372" and "LR1048372" are the same.
 const normalizePassportNo = (value) => String(value).replace(/\s+/g, '').toUpperCase();
@@ -21,9 +20,9 @@ function protectPassport(passportNo) {
 
 const maskPassport = (last3) => `**${last3}`;
 
-// viewerRole: 'CUSTOMER' | 'AGENT' | 'ADMINISTRATOR'. Unknown roles are treated as customers (least access).
+// viewerRole: 'CUSTOMER' or a staff role. Unknown roles are treated as customers (least access).
 function toTravelerDto(traveler, viewerRole) {
-  const isStaff = STAFF_ROLES.has(viewerRole);
+  const isStaff = isStaffRole(viewerRole);
   return {
     id: traveler.id,
     fullName: traveler.fullName,

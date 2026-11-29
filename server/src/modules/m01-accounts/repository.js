@@ -9,6 +9,18 @@ const findCustomerByEmail = (email) => prisma.customer.findUnique({ where: { ema
 const findStaffById = (id) => prisma.staffUser.findUnique({ where: { id }, include: withBranch });
 const findCustomerById = (id) => prisma.customer.findUnique({ where: { id } });
 
+// For the session guard, which runs on every API request: one query with a join, only the fields it needs.
+async function findStaffForSession(id) {
+  const [row] = await prisma.$queryRaw`
+    SELECT s.id, s."fullName", s.email, s.role::text AS role, s.status::text AS status, s."branchId",
+           s."sessionsRevokedAt", b.name AS "branchName"
+    FROM staff_user s LEFT JOIN branch b ON b.id = s."branchId"
+    WHERE s.id = ${id}`;
+  if (!row) return null;
+  const { branchName, ...staff } = row;
+  return { ...staff, branch: branchName ? { name: branchName } : null };
+}
+
 const createCustomer = (data) => prisma.customer.create({ data });
 
 // kind: 'CUSTOMER' | 'STAFF'
@@ -157,21 +169,20 @@ const createBranch = (data) => prisma.branch.create({ data, select: branchFields
 const updateBranch = (id, data) => prisma.branch.update({ where: { id }, data, select: branchFields });
 
 // Active staff per branch and role, and how many of them have not set a password yet (invitation pending).
-const activeStaffCounts = async () => {
-  const [byRole, invited] = await Promise.all([
-    prisma.staffUser.groupBy({ by: ['branchId', 'role'], where: { status: 'ACTIVE' }, _count: { _all: true } }),
-    prisma.staffUser.groupBy({ by: ['branchId'], where: { status: 'ACTIVE', passwordHash: null }, _count: { _all: true } }),
-  ]);
-  return { byRole, invited };
-};
+// Rows: { branchId, role, total, invited }.
+const activeStaffCounts = () => prisma.$queryRaw`
+  SELECT "branchId", role::text AS role, COUNT(*)::int AS total,
+         COUNT(*) FILTER (WHERE "passwordHash" IS NULL)::int AS invited
+  FROM staff_user WHERE status = 'ACTIVE'
+  GROUP BY "branchId", role`;
 
 // Closes a branch only if nobody active works there. The branch row is locked first, so a staff member
-// cannot be moved in while it closes (see lockOpenBranch). Returns the row or 'has_staff'.
+// cannot be moved in while it closes (see lockOpenBranch). Returns the row, or { activeStaff } when people still work there.
 async function deactivateBranchIfEmpty(id) {
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM branch WHERE id = ${id} FOR UPDATE`;
     const activeStaff = await tx.staffUser.count({ where: { branchId: id, status: 'ACTIVE' } });
-    if (activeStaff > 0) return 'has_staff';
+    if (activeStaff > 0) return { activeStaff };
     return tx.branch.update({ where: { id }, data: { active: false }, select: branchFields });
   });
 }
@@ -190,6 +201,7 @@ module.exports = {
   findStaffByEmail,
   findCustomerByEmail,
   findStaffById,
+  findStaffForSession,
   findCustomerById,
   createCustomer,
   updateAccount,

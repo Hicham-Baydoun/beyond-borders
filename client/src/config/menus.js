@@ -5,6 +5,10 @@
 // Staff side menu (StaffLayout.jsx): AGENT gets the front desk; ADMINISTRATOR (one branch) and SUPER_ADMIN
 // (head office, every branch) also get administration. An item with `roles` shows only to those roles.
 
+import { STAFF_ROLES } from '@bb/shared';
+
+export { STAFF_ROLES };
+
 export const publicMenus = {
   VISITOR: [{ to: '/search', label: 'Explore trips' }],
   CUSTOMER: [
@@ -51,7 +55,6 @@ export const staffMenus = {
   SUPER_ADMIN: forRole('SUPER_ADMIN', [frontDesk, administration]),
 };
 
-export const STAFF_ROLES = ['AGENT', 'ADMINISTRATOR', 'SUPER_ADMIN'];
 export const ADMIN_ROLES = ['ADMINISTRATOR', 'SUPER_ADMIN'];
 
 // Where each role lands after login and when clicking its name.

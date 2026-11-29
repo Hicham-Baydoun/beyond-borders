@@ -1,6 +1,6 @@
 // M11 Administration and Audit: business rules. Other modules call these functions, never the repository.
-const env = require('../../config/env');
 const clock = require('../../lib/clock');
+const { localTime } = require('../../lib/agencyTime');
 const { Events, emit } = require('../../lib/eventBus');
 const { badRequest, conflict, notFound } = require('../../lib/errors');
 const repo = require('./repository');
@@ -14,24 +14,6 @@ const NOTICE_HOURS = 24;
 const WINDOW_END_MINUTES = 6 * 60; // 06:00
 const BANNER_DAYS = 7; // the site banner shows maintenance that starts within the next week
 const HOUR = 3_600_000;
-
-// Local calendar date and minutes after midnight of an instant, in the agency's time zone.
-function localTime(date, timeZone = env.TIME_ZONE) {
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat('en-CA', {
-      timeZone,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      hourCycle: 'h23',
-    })
-      .formatToParts(date)
-      .map((p) => [p.type, p.value]),
-  );
-  return { date: `${parts.year}-${parts.month}-${parts.day}`, minutes: Number(parts.hour) * 60 + Number(parts.minute) };
-}
 
 // True when [start, end] lies inside 00:00-06:00 of one local night.
 function insideNightWindow(start, end) {
@@ -105,6 +87,5 @@ module.exports = {
   upcomingMaintenance,
   cancelMaintenance,
   recordActualMaintenance,
-  localTime,
   insideNightWindow,
 };

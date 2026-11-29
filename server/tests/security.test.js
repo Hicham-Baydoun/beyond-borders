@@ -80,6 +80,7 @@ describe('NFR-SEC-03 passport numbers', () => {
     expect(forRana.passportMasked).toBe(true);
     expect(toTravelerDto(traveler, 'AGENT').passportNo).toBe('LR1048372');
     expect(toTravelerDto(traveler, 'ADMINISTRATOR').passportNo).toBe('LR1048372');
+    expect(toTravelerDto(traveler, 'SUPER_ADMIN').passportNo).toBe('LR1048372');
     expect(toTravelerDto(traveler, undefined).passportNo).toBe('**372'); // unknown viewer = least access
   });
 

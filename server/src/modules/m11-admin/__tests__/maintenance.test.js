@@ -5,7 +5,8 @@ const bcrypt = require('bcryptjs');
 const { createApp } = require('../../../app');
 const prisma = require('../../../lib/prisma');
 const clock = require('../../../lib/clock');
-const { insideNightWindow, localTime } = require('../service');
+const { insideNightWindow } = require('../service');
+const { localTime } = require('../../../lib/agencyTime');
 
 const app = createApp();
 const DOMAIN = '@m11maint.test';

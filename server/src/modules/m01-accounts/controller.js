@@ -1,13 +1,9 @@
 // M1 Accounts and Access: turns HTTP requests into service calls.
 const clock = require('../../lib/clock');
+const { handle, sessionCall, actor } = require('../../lib/http');
 const service = require('./service');
 
 const SESSION_COOKIE = 'bbtms.sid';
-
-// Express 4 does not forward rejected promises, so every handler goes through this.
-const handle = (fn) => (req, res, next) => Promise.resolve(fn(req, res)).catch(next);
-
-const promisify = (fn) => new Promise((resolve, reject) => fn((err) => (err ? reject(err) : resolve())));
 
 module.exports = {
   register: handle(async (req, res) => {
@@ -31,12 +27,12 @@ module.exports = {
   login: handle(async (req, res) => {
     const user = await service.login(req.body, { ip: req.ip });
     // A new session id after login prevents session fixation (FR-ACC-03).
-    await promisify((cb) => req.session.regenerate(cb));
+    await sessionCall((cb) => req.session.regenerate(cb));
     // loginAt: lets a password reset end older sessions. lastSeen: the 30-minute idle timer (NFR-SEC-04).
     // Both use the staging clock, so tests can move time (middleware/sessionGuard.js).
     const now = clock.now().getTime();
     req.session.user = { kind: user.kind, id: user.id, role: user.role, name: user.name, loginAt: now, lastSeen: now };
-    await promisify((cb) => req.session.save(cb));
+    await sessionCall((cb) => req.session.save(cb));
     res.json({ user });
   }),
 
@@ -60,6 +56,7 @@ module.exports = {
     const { staff, emailSent } = await service.createStaff(req.body, actor(req));
     res.status(201).json({
       staff,
+      emailSent,
       message: emailSent
         ? `Account created. ${staff.fullName} will get an email to choose a password (valid for 24 hours).`
         : 'Account created, but the invitation email could not be sent. Use "Send invitation again" in a moment.',
@@ -107,7 +104,7 @@ module.exports = {
   }),
 
   logout: handle(async (req, res) => {
-    if (req.session) await promisify((cb) => req.session.destroy(cb));
+    if (req.session) await sessionCall((cb) => req.session.destroy(cb));
     res.clearCookie(SESSION_COOKIE);
     res.status(204).end();
   }),
@@ -115,7 +112,3 @@ module.exports = {
   // The session guard has already reloaded the account; requireRole made sure there is one.
   me: (req, res) => res.json({ user: req.user }),
 };
-
-// Who did it: used for the permission checks (role, branch) and the audit events.
-// req.user was reloaded from the database by the session guard on this request.
-const actor = (req) => ({ kind: 'STAFF', id: req.user.id, name: req.user.name, role: req.user.role, branchId: req.user.branchId });

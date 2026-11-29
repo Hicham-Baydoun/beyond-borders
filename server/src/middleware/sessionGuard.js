@@ -9,11 +9,10 @@
 // When the session ends, the request continues as a visitor. requireAuth / requireRole then answer
 // 401 with details.code SESSION_EXPIRED or SESSION_ENDED, and the client shows the right message.
 const clock = require('../lib/clock');
+const { sessionCall } = require('../lib/http');
 const accounts = require('../modules/m01-accounts/service');
 
 const IDLE_LIMIT_MS = 30 * 60 * 1000;
-
-const destroy = (req) => new Promise((resolve, reject) => req.session.destroy((err) => (err ? reject(err) : resolve())));
 
 async function sessionGuard(req, _res, next) {
   try {
@@ -22,14 +21,14 @@ async function sessionGuard(req, _res, next) {
 
     const now = clock.now().getTime();
     if (data.lastSeen !== undefined && now - data.lastSeen > IDLE_LIMIT_MS) {
-      await destroy(req);
+      await sessionCall((cb) => req.session.destroy(cb));
       req.sessionEnded = 'SESSION_EXPIRED';
       return next();
     }
 
     const fresh = await accounts.getSessionUser(data);
     if (!fresh) {
-      await destroy(req);
+      await sessionCall((cb) => req.session.destroy(cb));
       req.sessionEnded = 'SESSION_ENDED';
       return next();
     }
@@ -42,4 +41,4 @@ async function sessionGuard(req, _res, next) {
   }
 }
 
-module.exports = { sessionGuard, IDLE_LIMIT_MS };
+module.exports = { sessionGuard };

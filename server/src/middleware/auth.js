@@ -3,6 +3,7 @@
 //
 // After login, M1 sets: req.session.user = { kind: 'CUSTOMER' | 'STAFF', id, role, name }
 // where role is 'CUSTOMER', 'AGENT', 'ADMINISTRATOR' (one branch) or 'SUPER_ADMIN' (head office, every branch).
+const { roleAllows } = require('@bb/shared');
 const { unauthorized, forbidden } = require('../lib/errors');
 
 const Roles = Object.freeze({
@@ -12,10 +13,8 @@ const Roles = Object.freeze({
   SUPER_ADMIN: 'SUPER_ADMIN',
 });
 
-// A super admin can do everything an administrator can, so routes keep saying requireRole(Roles.ADMINISTRATOR).
-// Which branch's data they then see is decided by the service (accounts.branchScope).
-const roleAllows = (role, allowed) =>
-  allowed.includes(role) || (role === Roles.SUPER_ADMIN && allowed.includes(Roles.ADMINISTRATOR));
+// A super admin passes requireRole(Roles.ADMINISTRATOR) too (shared/roles.js). Which branch's data they then
+// see is decided by the service (accounts.branchScope).
 
 // Why there is no user: the session guard (middleware/sessionGuard.js) may have just ended it.
 const ENDED = {

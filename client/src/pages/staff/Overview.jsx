@@ -5,7 +5,7 @@
 // ticket that brings them, never as a made-up number. When KAN-95 to KAN-99 ship, the API fills them in.
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../lib/api.js';
-import { Alert, Badge, Button, Select, Spinner, Table } from '../../components/ui';
+import { Alert, Badge, Button, Select, Spinner, Table, formatPrice } from '../../components/ui';
 
 const PERIODS = [
   { value: 'month', label: 'This month' },
@@ -13,11 +13,10 @@ const PERIODS = [
   { value: 'year', label: 'This year' },
 ];
 
-const usd = (v, opts = {}) =>
-  new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0, ...opts }).format(Number(v));
-const exactUsd = (v) => usd(v, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-// Compact above $100k so a tile never overflows: $1.2M, $480K.
-const tileUsd = (v) => (Math.abs(Number(v)) >= 100_000 ? usd(v, { notation: 'compact', maximumFractionDigits: 1 }) : usd(v));
+// Tiles round to whole dollars, and go compact above $100k so they never overflow ($1.2M, $480K).
+// The exact amount (formatPrice) is in the tooltip.
+const compactUsd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 1 });
+const tileUsd = (v) => (Math.abs(Number(v)) >= 100_000 ? compactUsd.format(Number(v)) : formatPrice(Math.round(Number(v))));
 
 const dateLabel = (iso) =>
   new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -70,12 +69,12 @@ const branchColumns = [
   { key: 'administrators', header: 'Administrators', align: 'right', render: (b) => b.administrators },
   { key: 'agents', header: 'Agents', align: 'right', render: (b) => b.agents },
   { key: 'invitationsPending', header: 'Invitations pending', align: 'right', render: (b) => b.invitationsPending },
-  { key: 'sales', header: 'Sales', align: 'right', render: (b) => (b.sales === null ? pending('KAN-95') : exactUsd(b.sales)) },
+  { key: 'sales', header: 'Sales', align: 'right', render: (b) => (b.sales === null ? pending('KAN-95') : formatPrice(b.sales)) },
   {
     key: 'netProfit',
     header: 'Net profit',
     align: 'right',
-    render: (b) => (b.netProfit === null ? pending('KAN-99') : exactUsd(b.netProfit)),
+    render: (b) => (b.netProfit === null ? pending('KAN-99') : formatPrice(b.netProfit)),
   },
   {
     key: 'active',
@@ -129,9 +128,9 @@ export default function Overview({ branchName }) {
             <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {company ? (
                 <>
-                  <StatTile label="Sales" value={tileUsd(d.money.sales)} title={exactUsd(d.money.sales)} note={`${d.money.paidBookings} paid bookings`} />
-                  <StatTile label="Refunds" value={tileUsd(d.money.refunds)} title={exactUsd(d.money.refunds)} note="Completed refunds" />
-                  <StatTile label="Revenue" value={tileUsd(d.money.revenue)} title={exactUsd(d.money.revenue)} note="Sales minus refunds" />
+                  <StatTile label="Sales" value={tileUsd(d.money.sales)} title={formatPrice(d.money.sales)} note={`${d.money.paidBookings} paid bookings`} />
+                  <StatTile label="Refunds" value={tileUsd(d.money.refunds)} title={formatPrice(d.money.refunds)} note="Completed refunds" />
+                  <StatTile label="Revenue" value={tileUsd(d.money.revenue)} title={formatPrice(d.money.revenue)} note="Sales minus refunds" />
                 </>
               ) : (
                 <ComingTile item={{ ...coming.branchMoney, label: 'Your branch’s sales' }} />

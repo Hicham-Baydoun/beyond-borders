@@ -8,7 +8,7 @@ const controller = require('./controller');
 
 const router = express.Router();
 const admin = requireRole(Roles.ADMINISTRATOR);
-const idParam = validate({ params: schemas.idParam });
+const idParam = validate.id;
 
 // NFR-AVA-01 planned maintenance. The upcoming list is public: the site banner shows it to everyone.
 router.get('/maintenance/upcoming', publicRoute, controller.upcomingMaintenance);

@@ -1,6 +1,8 @@
 // Dates shown and entered in the agency's time zone (Asia/Beirut), whatever the viewer's computer uses.
 // Kept free of React so it can be tested with node:test.
-export const AGENCY_TIME_ZONE = 'Asia/Beirut';
+import shared from '@bb/shared';
+
+export const { AGENCY_TIME_ZONE } = shared;
 
 const fmt = new Intl.DateTimeFormat('en-GB', {
   timeZone: AGENCY_TIME_ZONE,

@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { roleLabel, staffMenus } from '../../config/menus.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { StaffIcon } from '../../components/StaffLayout.jsx';
+import { roleAllows } from '@bb/shared';
 import Overview from './Overview.jsx';
 
 const greeting = (h) => (h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening');
@@ -25,7 +26,7 @@ export default function Dashboard() {
         <p className="mt-3 text-primary-600">You are signed in as {roleLabel[user.role].toLowerCase()}. Here is everything you can open.</p>
       </header>
 
-      {(user.role === 'SUPER_ADMIN' || user.role === 'ADMINISTRATOR') && <Overview branchName={user.branchName} />}
+      {roleAllows(user.role, ['ADMINISTRATOR']) && <Overview branchName={user.branchName} />}
 
       {groups.map((g) => (
         <section key={g.title} aria-labelledby={`g-${g.title}`}>

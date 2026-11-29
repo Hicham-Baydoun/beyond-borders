@@ -69,6 +69,7 @@ test.describe('public pages', () => {
 
 test.describe('staff area', () => {
   test('super admin logs in, lands on the dashboard and every built page fits the screen', async ({ page }) => {
+    test.slow(); // opens every staff page; on a busy CI machine Firefox needs more than 30 s
     await logIn(page, E2E_ADMIN);
     await expect(page).toHaveURL(/\/admin$/);
     // Head office figures: company money and the branch table.

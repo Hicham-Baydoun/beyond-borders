@@ -17,6 +17,7 @@ const CONFIRM_HOURS = 24;
 
 const MSG = {
   duplicate: 'An account with this email already exists. Log in with it instead.',
+  duplicateStaff: 'An account with this email already exists. Use another email address.',
   wrongLogin: 'Wrong email or password. Check both and try again.',
   locked: `Your account is locked for ${LOCK_MINUTES} minutes because of too many failed attempts. Wait ${LOCK_MINUTES} minutes, then try again.`,
   unconfirmed: 'Please confirm your email address first. We can send you a new link.',
@@ -31,6 +32,16 @@ let dummyHash;
 const getDummyHash = async () => (dummyHash ??= await bcrypt.hash('not-a-real-password-1', BCRYPT_COST));
 
 const addMinutes = (date, m) => new Date(date.getTime() + m * 60_000);
+
+// For .catch() on a create or update: a unique-key clash (Prisma P2002) becomes a 409 with this message.
+const onDuplicate = (message) => (err) => {
+  if (err?.code === 'P2002') throw conflict(message);
+  throw err;
+};
+
+// What changed, for the audit events: { field: { from, to } } for every field whose value is different.
+const changesFrom = (before, data) =>
+  Object.fromEntries(Object.entries(data).filter(([k, v]) => before[k] !== v).map(([k, v]) => [k, { from: before[k], to: v }]));
 
 // Shape returned by /auth/me and set as req.user. role: CUSTOMER | AGENT | ADMINISTRATOR | SUPER_ADMIN.
 // branchId / branchName: the staff member's branch; null for customers and super admins.
@@ -81,20 +92,16 @@ const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', 
 // FR-ACC-01. Public registration only ever creates customers.
 async function register({ fullName, email, phone, password }) {
   if (await findAccountByEmail(email)) throw conflict(MSG.duplicate);
-  let customer;
-  try {
-    customer = await repo.createCustomer({
+  const customer = await repo
+    .createCustomer({
       fullName,
       email,
       phone,
       phoneDigits: phone.replace(/\D/g, ''),
       passwordHash: await bcrypt.hash(password, BCRYPT_COST),
       status: 'UNCONFIRMED',
-    });
-  } catch (err) {
-    if (err?.code === 'P2002') throw conflict(MSG.duplicate); // two registrations at the same moment
-    throw err;
-  }
+    })
+    .catch(onDuplicate(MSG.duplicate)); // two registrations at the same moment
   await sendConfirmation(customer);
   emit(Events.CUSTOMER_REGISTERED, { customerId: customer.id });
   return { id: customer.id, email: customer.email, status: customer.status };
@@ -176,7 +183,7 @@ async function login({ email, password }, meta = {}) {
 async function getSessionUser(sessionData) {
   if (!sessionData) return null;
   const account =
-    sessionData.kind === 'STAFF' ? await repo.findStaffById(sessionData.id) : await repo.findCustomerById(sessionData.id);
+    sessionData.kind === 'STAFF' ? await repo.findStaffForSession(sessionData.id) : await repo.findCustomerById(sessionData.id);
   if (!account || account.status !== 'ACTIVE') return null;
   if (account.sessionsRevokedAt && (sessionData.loginAt ?? 0) < account.sessionsRevokedAt.getTime()) return null;
   return sessionUser(sessionData.kind, account);
@@ -192,7 +199,6 @@ Object.assign(MSG, {
   resetUsed: 'This link has already been used. Request a new link if you still need to change your password.',
   resetExpired: 'This link has expired. Request a new password link and use it within 30 minutes.',
   setExpired: 'This invitation link has expired. Ask your administrator to send you a new one.',
-  resetDeactivated: 'This account has been deactivated. Contact your administrator.',
 });
 
 // Always ends the same way, whether or not the email has an account (no account enumeration).
@@ -222,7 +228,7 @@ async function resetPassword({ token, newPassword }) {
   const passwordHash = await bcrypt.hash(newPassword, BCRYPT_COST);
   const result = await repo.useResetToken(record, passwordHash, now);
   if (result === 'used') throw conflict(MSG.resetUsed);
-  if (result === 'deactivated') throw forbidden(MSG.resetDeactivated, { code: 'DEACTIVATED' });
+  if (result === 'deactivated') throw forbidden(MSG.deactivated, { code: 'DEACTIVATED' });
   const kind = record.staffId ? 'STAFF' : 'CUSTOMER';
   emit(Events.PASSWORD_CHANGED, { kind, id: record.staffId ?? record.customerId, purpose: record.purpose });
 }
@@ -299,14 +305,10 @@ async function createStaff({ fullName, email, role, branchId }, actor) {
     branchId = branchScope(actor); // branch administrators always add to their own branch
   }
   branchId = resolveBranch(role, branchId);
-  if (await findAccountByEmail(email)) throw conflict(MSG.duplicate.replace('Log in with it instead.', 'Use another email address.'));
-  let staff;
-  try {
-    staff = await repo.createStaff({ fullName, email, role, branchId, status: 'ACTIVE' });
-  } catch (err) {
-    if (err?.code === 'P2002') throw conflict('An account with this email already exists. Use another email address.');
-    throw err;
-  }
+  if (await findAccountByEmail(email)) throw conflict(MSG.duplicateStaff);
+  const staff = await repo
+    .createStaff({ fullName, email, role, branchId, status: 'ACTIVE' })
+    .catch(onDuplicate(MSG.duplicateStaff));
   if (staff === 'branch_closed') throw conflict(MSG.branchClosed);
   const emailSent = await sendStaffInvitation(staff);
   emit(Events.STAFF_CREATED, { actor, staffId: staff.id, role, branchId });
@@ -347,9 +349,7 @@ async function updateStaff(id, changes, actor) {
   }
 
   const updated = changeResult(await repo.changeStaffKeepingASuperAdmin(id, data));
-  const changed = Object.fromEntries(
-    Object.entries(data).filter(([k, v]) => before[k] !== v).map(([k, v]) => [k, { from: before[k], to: v }]),
-  );
+  const changed = changesFrom(before, data);
   if (Object.keys(changed).length) emit(Events.STAFF_UPDATED, { actor, staffId: id, changed });
   return staffDto(updated);
 }
@@ -378,11 +378,6 @@ async function resendStaffInvitation(id, actor) {
 
 const branchDto = ({ _count, ...b }) => ({ ...b, activeStaff: _count?.staff ?? 0 });
 
-const duplicateName = (err) => {
-  if (err?.code === 'P2002') throw conflict(MSG.branchDuplicate);
-  throw err;
-};
-
 async function listBranches(actor) {
   const where = isSuper(actor) ? {} : { id: branchScope(actor) };
   return (await repo.listBranches(where)).map(branchDto);
@@ -391,9 +386,9 @@ async function listBranches(actor) {
 // For the dashboard (M10): each visible branch with its team, plus the head office (super admins).
 // A branch administrator gets only their own branch.
 async function branchTeams(actor) {
-  const [branches, { byRole, invited }] = await Promise.all([listBranches(actor), repo.activeStaffCounts()]);
-  const count = (branchId, role) => byRole.find((r) => r.branchId === branchId && r.role === role)?._count._all ?? 0;
-  const pending = (branchId) => invited.find((r) => r.branchId === branchId)?._count._all ?? 0;
+  const [branches, counts] = await Promise.all([listBranches(actor), repo.activeStaffCounts()]);
+  const count = (branchId, role) => counts.find((r) => r.branchId === branchId && r.role === role)?.total ?? 0;
+  const pending = (branchId) => counts.filter((r) => r.branchId === branchId).reduce((n, r) => n + r.invited, 0);
   return {
     superAdmins: isSuper(actor) ? count(null, 'SUPER_ADMIN') : null,
     branches: branches.map((b) => ({
@@ -412,17 +407,15 @@ async function findBranchOrFail(id) {
 }
 
 async function createBranch({ name, city }, actor) {
-  const branch = await repo.createBranch({ name, city }).catch(duplicateName);
+  const branch = await repo.createBranch({ name, city }).catch(onDuplicate(MSG.branchDuplicate));
   emit(Events.BRANCH_CREATED, { actor, branchId: branch.id, name });
   return branchDto(branch);
 }
 
 async function updateBranch(id, changes, actor) {
   const before = await findBranchOrFail(id);
-  const updated = await repo.updateBranch(id, changes).catch(duplicateName);
-  const changed = Object.fromEntries(
-    Object.entries(changes).filter(([k, v]) => before[k] !== v).map(([k, v]) => [k, { from: before[k], to: v }]),
-  );
+  const updated = await repo.updateBranch(id, changes).catch(onDuplicate(MSG.branchDuplicate));
+  const changed = changesFrom(before, changes);
   if (Object.keys(changed).length) emit(Events.BRANCH_UPDATED, { actor, branchId: id, changed });
   return branchDto(updated);
 }
@@ -432,8 +425,8 @@ async function deactivateBranch(id, actor) {
   const before = await findBranchOrFail(id);
   if (!before.active) throw conflict(MSG.branchAlreadyClosed);
   const result = await repo.deactivateBranchIfEmpty(id);
-  if (result === 'has_staff') {
-    const n = (await repo.findBranch(id))._count.staff;
+  if (result.activeStaff) {
+    const n = result.activeStaff;
     throw conflict(
       `${n} active ${n === 1 ? 'person still works' : 'people still work'} at ${before.name}. Move them to another branch or deactivate them first.`,
     );

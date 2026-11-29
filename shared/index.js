@@ -2,4 +2,5 @@
 // Vite converts it for the browser (see client/vite.config.js).
 module.exports = {
   ...require('./schemas/auth'),
+  ...require('./roles'),
 };
