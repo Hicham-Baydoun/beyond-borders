@@ -4,7 +4,8 @@
 // The server enforces every rule (not yourself, keep one super admin, branch limits);
 // this page only shows them and explains refusals.
 import { useCallback, useEffect, useState } from 'react';
-import { staffCreateSchema, staffCreateWithBranchSchema, staffUpdateSchema, staffUpdateWithBranchSchema } from '@bb/shared';
+import { z } from 'zod';
+import { PASSWORD_HINT, newPassword, staffCreateSchema, staffCreateWithBranchSchema, staffUpdateSchema, staffUpdateWithBranchSchema } from '@bb/shared';
 import { api } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useApiForm } from '../../lib/useApiForm.js';
@@ -106,6 +107,38 @@ function EditStaffDialog({ member, onClose, onSaved, isSuper, branches }) {
   );
 }
 
+// Super admin only. Passwords are stored as one-way hashes, so nobody can see one; a super admin can only
+// set a new one. The person is logged out everywhere and told by email.
+const setPasswordSchema = z
+  .object({ newPassword, repeat: z.string() })
+  .refine((v) => v.newPassword === v.repeat, { path: ['repeat'], message: 'The two passwords are different. Type the same password twice.' });
+
+function SetPasswordDialog({ member, onClose, onDone }) {
+  const form = useApiForm(setPasswordSchema, { newPassword: '', repeat: '' });
+  const onSubmit = form.submit(async ({ newPassword: password }) => {
+    const r = await api(`/staff/${member.id}/password`, { method: 'POST', body: { newPassword: password } });
+    onDone(r);
+  });
+  return (
+    <Modal open onClose={onClose} title={`Set a new password for ${member.fullName}`} dismissible={!form.formState.isSubmitting}>
+      <form onSubmit={onSubmit} className="mt-4 space-y-4" noValidate>
+        <p className="text-sm text-primary-600">
+          Passwords are stored encrypted one way, so the current one can never be shown. The new password replaces it,
+          {' '}{member.fullName} is logged out on every device and gets an email about the change. Give them the new
+          password privately and ask them to change it with &quot;Forgot password?&quot;.
+        </p>
+        <FormError form={form} />
+        <FormInput form={form} name="newPassword" label="New password" type="password" autoComplete="new-password" hint={PASSWORD_HINT} required />
+        <FormInput form={form} name="repeat" label="Type it again" type="password" autoComplete="new-password" required />
+        <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+          <Button variant="secondary" onClick={onClose} disabled={form.formState.isSubmitting}>Cancel</Button>
+          <Button type="submit" loading={form.formState.isSubmitting}>Set password</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 export default function Staff() {
   const { user } = useAuth();
   const isSuper = user.role === 'SUPER_ADMIN';
@@ -116,6 +149,7 @@ export default function Staff() {
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(null);
   const [deactivating, setDeactivating] = useState(null);
+  const [settingPassword, setSettingPassword] = useState(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(() => {
@@ -192,6 +226,9 @@ export default function Staff() {
             {!m.hasPassword && (
               <Button size="sm" variant="ghost" onClick={() => resendInvitation(m)}>Send invitation again</Button>
             )}
+            {isSuper && m.id !== user.id && m.hasPassword && (
+              <Button size="sm" variant="ghost" onClick={() => setSettingPassword(m)}>Set password</Button>
+            )}
             <Button size="sm" variant="secondary" onClick={() => setEditing(m)}>Edit</Button>
             {m.id !== user.id && (
               <Button size="sm" variant="danger" onClick={() => setDeactivating(m)}>Deactivate</Button>
@@ -249,6 +286,17 @@ export default function Staff() {
           else toast.success('Staff member added', r.message);
         }}
       />
+
+      {settingPassword && (
+        <SetPasswordDialog
+          member={settingPassword}
+          onClose={() => setSettingPassword(null)}
+          onDone={(r) => {
+            setSettingPassword(null);
+            toast.success('Password changed', r.message);
+          }}
+        />
+      )}
 
       {editing && (
         <EditStaffDialog

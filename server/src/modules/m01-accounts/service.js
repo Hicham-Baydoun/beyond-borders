@@ -364,6 +364,25 @@ async function deactivateStaff(id, actor) {
   return staffDto(updated);
 }
 
+// Super admin only (the route checks the role). Passwords are stored as bcrypt hashes and can never be shown;
+// a super admin can only replace one. The person's sessions end, and they get an email so a change they did
+// not expect is noticed. The audit event never contains the password.
+async function setStaffPassword(id, newPassword, actor) {
+  if (id === actor.id) throw conflict('To change your own password, use "Forgot password?" on the login page.');
+  const staff = await findManageableStaff(id, actor);
+  if (staff.status !== 'ACTIVE') throw conflict('This account is deactivated. Reactivate it before setting a password.');
+  const updated = await repo.setStaffPassword(id, await bcrypt.hash(newPassword, BCRYPT_COST), clock.now());
+  if (!updated) throw conflict('This account was deactivated a moment ago. Refresh the list.');
+  emit(Events.STAFF_PASSWORD_SET, { actor, staffId: id });
+  const emailSent = await mailer.send({
+    to: staff.email,
+    subject: 'Your Beyond Borders password was changed',
+    text: `Hello ${staff.fullName},\n\nAn administrator (${actor.name}) set a new password for your staff account. You were logged out on every device; log in with the new password they give you.\n\nIf you did not expect this, contact your administrator.\n\nBeyond Borders Travel`,
+    html: `<p>Hello ${escapeHtml(staff.fullName)},</p><p>An administrator (${escapeHtml(actor.name)}) set a new password for your staff account. You were logged out on every device; log in with the new password they give you.</p><p>If you did not expect this, contact your administrator.</p><p>Beyond Borders Travel</p>`,
+  });
+  return { staff: staffDto(updated), emailSent };
+}
+
 // Sends a fresh set-password link, for a lost or expired invitation.
 async function resendStaffInvitation(id, actor) {
   const staff = await findManageableStaff(id, actor);
@@ -456,6 +475,7 @@ module.exports = {
   updateStaff,
   deactivateStaff,
   resendStaffInvitation,
+  setStaffPassword,
   branchScope,
   listBranches,
   createBranch,

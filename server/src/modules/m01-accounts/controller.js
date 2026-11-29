@@ -72,6 +72,14 @@ module.exports = {
     res.json({ staff, message: `${staff.fullName} can no longer log in. Any open session ended.` });
   }),
 
+  setStaffPassword: handle(async (req, res) => {
+    const { staff, emailSent } = await service.setStaffPassword(req.params.id, req.body.newPassword, actor(req));
+    res.json({
+      staff,
+      message: `New password saved. ${staff.fullName} was logged out everywhere${emailSent ? ' and told by email' : ''}. Give them the password privately.`,
+    });
+  }),
+
   resendStaffInvitation: handle(async (req, res) => {
     const { emailSent } = await service.resendStaffInvitation(req.params.id, actor(req));
     if (!emailSent) return res.status(502).json({ error: 'The email could not be sent. Try again in a few minutes.' });

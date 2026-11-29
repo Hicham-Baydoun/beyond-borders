@@ -331,3 +331,55 @@ describe('branch administrators manage only the agents of their own branch', () 
     await a.patch(`/api/v1/staff/${agent.id}`).send({ role: 'AGENT', branchId: branchA.id, fullName: 'Nour Again' }).expect(200);
   });
 });
+
+describe('the super admin sets a staff password (passwords are never shown)', () => {
+  const setEvents = [];
+  on(Events.STAFF_PASSWORD_SET, (p) => setEvents.push(p));
+
+  test('the new password works, the old one stops, open sessions end and the person is emailed', async () => {
+    const agent = await staffMember('AGENT', { branchId: branchA.id });
+    const session = await loggedIn(agent);
+    const a = await loggedIn(boss);
+    const res = await a.post(`/api/v1/staff/${agent.id}/password`).send({ newPassword: 'Fresh2027x' }).expect(200);
+    expect(res.body.message).toMatch(/logged out everywhere/);
+    expect(res.body.staff.passwordHash).toBeUndefined();
+
+    const next = await session.get('/api/v1/auth/me');
+    expect(next.status).toBe(401);
+    expect(next.body.details.code).toBe('SESSION_ENDED');
+    await request(app).post('/api/v1/auth/login').send({ email: agent.email, password: PW }).expect(401);
+    await request(app).post('/api/v1/auth/login').send({ email: agent.email, password: 'Fresh2027x' }).expect(200);
+
+    const mail = [...mailer.sent].reverse().find((m) => m.to === agent.email);
+    expect(mail.subject).toMatch(/password was changed/);
+    expect(mail.text).not.toContain('Fresh2027x');
+    const ev = setEvents.find((e) => e.staffId === agent.id);
+    expect(ev.actor.id).toBe(boss.id);
+    expect(JSON.stringify(ev)).not.toContain('Fresh2027x');
+  });
+
+  test('the staff list never contains passwords or hashes', async () => {
+    const a = await loggedIn(boss);
+    const res = await a.get('/api/v1/staff').expect(200);
+    expect(JSON.stringify(res.body)).not.toMatch(/passwordHash|\$2[aby]\$/);
+  });
+
+  test('branch administrators cannot set passwords; nobody sets their own here; weak passwords are refused', async () => {
+    const agent = await staffMember('AGENT', { branchId: branchA.id });
+    const admin = await loggedIn(adminA);
+    await admin.post(`/api/v1/staff/${agent.id}/password`).send({ newPassword: 'Fresh2027x' }).expect(403);
+    const a = await loggedIn(boss);
+    const self = await a.post(`/api/v1/staff/${boss.id}/password`).send({ newPassword: 'Fresh2027x' });
+    expect(self.status).toBe(409);
+    expect(self.body.error).toMatch(/Forgot password/);
+    const weak = await a.post(`/api/v1/staff/${agent.id}/password`).send({ newPassword: 'short' });
+    expect(weak.status).toBe(400);
+    expect(weak.body.details.newPassword[0]).toMatch(/at least 8 characters/);
+  });
+
+  test('a deactivated account cannot get a new password', async () => {
+    const gone = await staffMember('AGENT', { branchId: branchA.id, status: 'DEACTIVATED' });
+    const a = await loggedIn(boss);
+    await a.post(`/api/v1/staff/${gone.id}/password`).send({ newPassword: 'Fresh2027x' }).expect(409);
+  });
+});

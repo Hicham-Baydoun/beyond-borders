@@ -41,6 +41,8 @@ router.post('/staff', admin, validate({ body: schemas.staffCreate }), controller
 router.patch('/staff/:id', admin, idParam, validate({ body: schemas.staffUpdate }), controller.updateStaff);
 router.post('/staff/:id/deactivate', admin, idParam, controller.deactivateStaff);
 router.post('/staff/:id/invitation', admin, idParam, controller.resendStaffInvitation);
+// Super admin only: set a new password for a staff member. Passwords are never shown, only replaced.
+router.post('/staff/:id/password', requireRole(Roles.SUPER_ADMIN), idParam, validate({ body: schemas.staffSetPassword }), controller.setStaffPassword);
 
 // Branches: a branch administrator can read their own branch; only a super admin changes them.
 const superAdmin = requireRole(Roles.SUPER_ADMIN);

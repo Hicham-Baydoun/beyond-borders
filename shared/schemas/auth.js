@@ -37,6 +37,8 @@ const resend = z.object({ email });
 
 // FR-ACC-05 (and the set-password link for new staff, FR-ACC-06). The client form adds a "repeat" field.
 const resetPassword = z.object({ token: z.string().min(10).max(200), newPassword });
+// A super admin sets a staff member's password (the client form adds a repeat field).
+const staffSetPassword = z.object({ newPassword });
 
 // FR-ACC-06: staff accounts. Only staff roles; customers register themselves or are created by agents (M7).
 // SUPER_ADMIN works for head office and sees every branch; agents and administrators belong to one branch.
@@ -76,6 +78,7 @@ module.exports = {
   tokenSchema: token,
   emailOnlySchema: resend,
   resetPasswordSchema: resetPassword,
+  staffSetPasswordSchema: staffSetPassword,
   staffCreateSchema: staffCreate,
   staffUpdateSchema: staffUpdate,
   staffCreateWithBranchSchema: staffCreateWithBranch,

@@ -19,6 +19,7 @@ const Events = Object.freeze({
   STAFF_UPDATED: 'staff.updated',
   STAFF_DEACTIVATED: 'staff.deactivated',
   STAFF_INVITED: 'staff.invited',
+  STAFF_PASSWORD_SET: 'staff.password_set',
   BRANCH_CREATED: 'branch.created',
   BRANCH_UPDATED: 'branch.updated',
   BRANCH_DEACTIVATED: 'branch.deactivated',

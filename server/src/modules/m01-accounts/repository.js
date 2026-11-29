@@ -150,6 +150,20 @@ async function changeStaffKeepingASuperAdmin(id, data) {
     .catch(branchClosed);
 }
 
+// A super admin sets a staff member's password: save the hash, end every session, clear a lockout, and spend
+// any unused reset or invitation link, in one transaction. Returns the row, or null when not active.
+async function setStaffPassword(id, passwordHash, now) {
+  return prisma.$transaction(async (tx) => {
+    const { count } = await tx.staffUser.updateMany({
+      where: { id, status: 'ACTIVE' },
+      data: { passwordHash, sessionsRevokedAt: now, failedLoginCount: 0, lockedUntil: null },
+    });
+    if (count === 0) return null;
+    await tx.authToken.updateMany({ where: { staffId: id, purpose: { in: ['RESET_PASSWORD', 'SET_PASSWORD'] }, usedAt: null }, data: { usedAt: now } });
+    return tx.staffUser.findUnique({ where: { id }, select: staffFields });
+  });
+}
+
 // ---------- Branches ----------
 
 const branchFields = {
@@ -192,6 +206,7 @@ module.exports = {
   listStaff,
   createStaff,
   changeStaffKeepingASuperAdmin,
+  setStaffPassword,
   listBranches,
   findBranch,
   createBranch,
