@@ -30,6 +30,7 @@ const where = branchId === null ? {} : { branchId };
 `req.user` carries `branchId` and `branchName` (null for customers and super admins).
 
 **First super admin:** the migration puts existing staff in a "Head office" branch and promotes nobody.
-After deploy, the project owner runs `npm run make-super-admin -w server -- <email>` once.
+After deploy, the project owner runs `npm run make-super-admin -w server -- <email> "<Full Name>"` once
+(it creates the account if needed; set the password with "Forgot password?").
 
 See SRS Section 5.4 (Table 7, Table 9) for the calls and events of this module.

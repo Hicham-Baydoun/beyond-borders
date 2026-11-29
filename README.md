@@ -52,8 +52,9 @@ Seed logins (Table 33, plus branches):
 
 | Role | Email | Password | Branch |
 | --- | --- | --- | --- |
-| Super admin | `fadi.aoun@bbtravel.test` | `Admin#2027` | all |
+| Super admin | `hicham.baydoun@bbtravel.test` | `Admin#2027` | all |
 | Branch administrator | `layla.mansour@bbtravel.test` | `Admin#2027` | Beirut - Hamra |
+| Branch administrator | `fadi.aoun@bbtravel.test` | `Admin#2027` | Tripoli |
 | Travel agent | `nour.saleh@bbtravel.test` | `Agent#2027` | Beirut - Hamra |
 | Travel agent | `omar.itani@bbtravel.test` | `Agent#2027` | Tripoli |
 | Customer | `rana.khoury@example.com` | `Travel2027` | |
