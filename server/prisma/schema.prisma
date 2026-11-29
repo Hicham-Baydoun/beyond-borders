@@ -20,7 +20,8 @@ enum AccountStatus {
 
 enum StaffRole {
   AGENT
-  ADMINISTRATOR
+  ADMINISTRATOR // runs one branch
+  SUPER_ADMIN // head office: every branch, no branch of its own
 }
 
 enum CatalogStatus {
@@ -125,6 +126,9 @@ model StaffUser {
   lockedUntil       DateTime?
   // Sessions that began before this time end on their next request (FR-ACC-05, FR-ACC-06).
   sessionsRevokedAt DateTime?
+  // Required for agents and branch administrators; always null for SUPER_ADMIN (enforced in M1 service).
+  branchId          Int?
+  branch            Branch?       @relation(fields: [branchId], references: [id])
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
 
@@ -135,7 +139,23 @@ model StaffUser {
   documents          TravelDocument[]
   tokens             AuthToken[]
 
+  @@index([branchId])
   @@map("staff_user")
+}
+
+// Agency branches (offices). Customers, packages and departures are shared by all branches;
+// staff belong to one branch. Owned by M1.
+model Branch {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique @db.VarChar(80)
+  city      String   @db.VarChar(80)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  staff StaffUser[]
+
+  @@map("branch")
 }
 
 model AuthToken {

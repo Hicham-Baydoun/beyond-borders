@@ -4,7 +4,7 @@ import { Route, Routes } from 'react-router-dom';
 import Layout from './components/Layout.jsx';
 import RequireRole from './components/RequireRole.jsx';
 import StaffLayout from './components/StaffLayout.jsx';
-import { staffPages } from './config/menus.js';
+import { ADMIN_ROLES, STAFF_ROLES, staffPages } from './config/menus.js';
 import ComingSoon from './pages/ComingSoon.jsx';
 import Credits from './pages/Credits.jsx';
 import DevUi from './pages/DevUi.jsx';
@@ -18,17 +18,26 @@ import ResetPassword from './pages/auth/ResetPassword.jsx';
 import Dashboard from './pages/staff/Dashboard.jsx';
 import Maintenance from './pages/admin/Maintenance.jsx';
 import Staff from './pages/admin/Staff.jsx';
+import Branches from './pages/admin/Branches.jsx';
 
 // Staff pages that exist. Every other menu entry shows ComingSoon with its Jira ticket.
 const builtPages = {
+  '/admin/branches': <Branches />,
   '/admin/staff': <Staff />,
   '/admin/maintenance': <Maintenance />,
 };
 
 const Soon = (title, ticket) => <ComingSoon title={title} ticket={ticket} />;
-const route = (item) => (
-  <Route key={item.to} path={item.to.slice(1)} element={builtPages[item.to] ?? Soon(item.label, item.ticket)} />
-);
+// An item limited to some roles (config/menus.js `roles`) gets its own guard, so typing the URL shows the 403 page.
+const route = (item) => {
+  const page = <Route key={item.to} path={item.to.slice(1)} element={builtPages[item.to] ?? Soon(item.label, item.ticket)} />;
+  if (!item.roles) return page;
+  return (
+    <Route key={item.to} element={<RequireRole roles={item.roles} />}>
+      {page}
+    </Route>
+  );
+};
 
 export default function App() {
   return (
@@ -54,12 +63,12 @@ export default function App() {
         <Route path="*" element={<NotFound />} />
       </Route>
 
-      {/* Staff area: agents get the front desk; administrators also get administration */}
-      <Route element={<RequireRole roles={['AGENT', 'ADMINISTRATOR']} standalone />}>
+      {/* Staff area: agents get the front desk; administrators and super admins also get administration */}
+      <Route element={<RequireRole roles={STAFF_ROLES} standalone />}>
         <Route element={<StaffLayout />}>
           <Route path="agent" element={<Dashboard />} />
           {staffPages.filter((p) => p.to.startsWith('/agent/')).map(route)}
-          <Route element={<RequireRole roles={['ADMINISTRATOR']} />}>
+          <Route element={<RequireRole roles={ADMIN_ROLES} />}>
             <Route path="admin" element={<Dashboard />} />
             {staffPages.filter((p) => p.to.startsWith('/admin/')).map(route)}
           </Route>

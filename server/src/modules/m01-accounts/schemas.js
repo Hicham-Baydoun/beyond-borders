@@ -8,6 +8,8 @@ const {
   resetPasswordSchema,
   staffCreateSchema,
   staffUpdateSchema,
+  branchCreateSchema,
+  branchUpdateSchema,
 } = require('@bb/shared');
 
 module.exports = {
@@ -18,5 +20,8 @@ module.exports = {
   resetPassword: resetPasswordSchema,
   staffCreate: staffCreateSchema,
   staffUpdate: staffUpdateSchema,
+  staffListQuery: z.object({ branchId: z.coerce.number().int().positive().optional() }),
+  branchCreate: branchCreateSchema,
+  branchUpdate: branchUpdateSchema,
   idParam: z.object({ id: z.coerce.number().int().positive() }),
 };

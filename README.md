@@ -48,7 +48,17 @@ npm run dev:client                            # http://localhost:5173
 mailpit                                       # dev inbox at http://localhost:8025
 ```
 
-Seed logins (Table 33): admin `fadi.aoun@bbtravel.test` / `Admin#2027`, agent `nour.saleh@bbtravel.test` / `Agent#2027`, customer `rana.khoury@example.com` / `Travel2027`.
+Seed logins (Table 33, plus branches):
+
+| Role | Email | Password | Branch |
+| --- | --- | --- | --- |
+| Super admin | `fadi.aoun@bbtravel.test` | `Admin#2027` | all |
+| Branch administrator | `layla.mansour@bbtravel.test` | `Admin#2027` | Beirut - Hamra |
+| Travel agent | `nour.saleh@bbtravel.test` | `Agent#2027` | Beirut - Hamra |
+| Travel agent | `omar.itani@bbtravel.test` | `Agent#2027` | Tripoli |
+| Customer | `rana.khoury@example.com` | `Travel2027` | |
+
+Roles and branches are explained in [the M1 README](server/src/modules/m01-accounts/README.md#roles-and-branches).
 
 ## Shared team database (SRS Section 5.6)
 

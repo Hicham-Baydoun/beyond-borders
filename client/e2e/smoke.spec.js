@@ -3,7 +3,7 @@
 // When a module ships a page (search, package details, booking, My bookings), add it to PUBLIC_PAGES
 // or STAFF_PAGES; the booking flow up to the payment redirect is added with M4/M5.
 import { expect, test } from '@playwright/test';
-import { E2E_ADMIN, E2E_AGENT } from './accounts.js';
+import { E2E_ADMIN, E2E_AGENT, E2E_BRANCH, E2E_BRANCH_ADMIN } from './accounts.js';
 
 const PUBLIC_PAGES = [
   { path: '/', heading: null }, // the home page heading animates; checked separately below
@@ -18,6 +18,7 @@ const PUBLIC_PAGES = [
 
 const STAFF_PAGES = [
   { path: '/admin', heading: /Good (morning|afternoon|evening)/ },
+  { path: '/admin/branches', heading: 'Branches' },
   { path: '/admin/staff', heading: 'Staff accounts' },
   { path: '/admin/maintenance', heading: 'Planned maintenance' },
   { path: '/agent/customers', heading: 'Customers' },
@@ -67,7 +68,7 @@ test.describe('public pages', () => {
 });
 
 test.describe('staff area', () => {
-  test('administrator logs in, lands on the dashboard and every built page fits the screen', async ({ page }) => {
+  test('super admin logs in, lands on the dashboard and every built page fits the screen', async ({ page }) => {
     await logIn(page, E2E_ADMIN);
     await expect(page).toHaveURL(/\/admin$/);
     for (const { path, heading } of STAFF_PAGES) {
@@ -75,10 +76,23 @@ test.describe('staff area', () => {
       await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
       await expectNoSidewaysScroll(page);
     }
-    // The staff table is there and holds the logged-in administrator.
+    // The staff table is there and holds the logged-in super admin.
     await page.goto('/admin/staff');
     await expect(page.getByRole('table', { name: 'Staff accounts' })).toBeVisible();
     await expect(page.getByRole('cell', { name: new RegExp(E2E_ADMIN.email) })).toBeVisible();
+  });
+
+  test('a branch administrator sees only their branch and cannot open Branches', async ({ page }) => {
+    await logIn(page, E2E_BRANCH_ADMIN);
+    await expect(page).toHaveURL(/\/admin$/);
+    await expect(page.getByRole('link', { name: 'Branches' })).toHaveCount(0);
+    await page.goto('/admin/staff');
+    await expect(page.getByText(`The team at ${E2E_BRANCH.name}`)).toBeVisible();
+    await expect(page.getByRole('cell', { name: new RegExp(E2E_AGENT.email) })).toBeVisible();
+    await expect(page.getByRole('cell', { name: new RegExp(E2E_ADMIN.email) })).toHaveCount(0);
+    await expectNoSidewaysScroll(page);
+    await page.goto('/admin/branches');
+    await expect(page.getByRole('heading', { level: 1, name: 'Branches' })).toHaveCount(0);
   });
 
   test('an agent cannot open administration pages (FR-ACC-04)', async ({ page }) => {

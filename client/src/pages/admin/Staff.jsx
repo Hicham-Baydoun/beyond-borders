@@ -1,8 +1,10 @@
-// /admin/staff: the administrator creates, edits and deactivates staff accounts (FR-ACC-06).
-// The server enforces every rule (administrator only, not yourself, keep one administrator);
+// /admin/staff: staff accounts (FR-ACC-06).
+// - Super admin: everyone in every branch; chooses the role and the branch; can filter by branch.
+// - Branch administrator: only the travel agents of their own branch; new people are always agents there.
+// The server enforces every rule (not yourself, keep one super admin, branch limits);
 // this page only shows them and explains refusals.
 import { useCallback, useEffect, useState } from 'react';
-import { staffCreateSchema, staffUpdateSchema } from '@bb/shared';
+import { staffCreateSchema, staffCreateWithBranchSchema, staffUpdateSchema, staffUpdateWithBranchSchema } from '@bb/shared';
 import { api } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useApiForm } from '../../lib/useApiForm.js';
@@ -10,10 +12,7 @@ import { roleLabel } from '../../config/menus.js';
 import { Alert, Badge, Button, ConfirmDialog, Modal, Select, Spinner, Table, useToast } from '../../components/ui';
 import { FormError, FormInput } from '../../components/ui/FormField.jsx';
 
-const roleOptions = [
-  { value: 'AGENT', label: roleLabel.AGENT },
-  { value: 'ADMINISTRATOR', label: roleLabel.ADMINISTRATOR },
-];
+const roleOptions = ['AGENT', 'ADMINISTRATOR', 'SUPER_ADMIN'].map((value) => ({ value, label: roleLabel[value] }));
 
 function StatusBadge({ member }) {
   if (member.status === 'DEACTIVATED') return <Badge tone="neutral" icon="–">Deactivated</Badge>;
@@ -21,14 +20,36 @@ function StatusBadge({ member }) {
   return <Badge tone="success" icon="✓">Active</Badge>;
 }
 
-function RoleSelect({ form }) {
+// Super admin only: the role, and the branch unless the role is super admin (head office has no branch).
+function RoleAndBranch({ form, branches }) {
+  const role = form.watch('role');
+  const err = form.formState.errors;
   return (
-    <Select label="Role" required options={roleOptions} error={form.formState.errors.role?.message} {...form.register('role')} />
+    <>
+      <Select label="Role" required options={roleOptions} error={err.role?.message} {...form.register('role')} />
+      {role === 'SUPER_ADMIN' ? (
+        <p className="text-sm text-primary-600">Super admins work for head office and see every branch.</p>
+      ) : (
+        <Select
+          label="Branch"
+          required
+          placeholder="Choose a branch"
+          options={branches.filter((b) => b.active).map((b) => ({ value: String(b.id), label: b.name }))}
+          error={err.branchId?.message}
+          {...form.register('branchId')}
+        />
+      )}
+    </>
   );
 }
 
-function AddStaffDialog({ open, onClose, onCreated }) {
-  const form = useApiForm(staffCreateSchema, { fullName: '', email: '', role: 'AGENT' });
+function AddStaffDialog({ open, onClose, onCreated, isSuper, branches, branchName }) {
+  const form = useApiForm(isSuper ? staffCreateWithBranchSchema : staffCreateSchema, {
+    fullName: '',
+    email: '',
+    role: 'AGENT',
+    branchId: '',
+  });
   const close = () => {
     form.reset();
     onClose();
@@ -39,13 +60,16 @@ function AddStaffDialog({ open, onClose, onCreated }) {
     onCreated(r);
   });
   return (
-    <Modal open={open} onClose={close} title="Add a staff member" dismissible={!form.formState.isSubmitting}>
+    <Modal open={open} onClose={close} title={isSuper ? 'Add a staff member' : 'Add a travel agent'} dismissible={!form.formState.isSubmitting}>
       <form onSubmit={onSubmit} className="mt-4 space-y-4" noValidate>
-        <p>They get an email with a link to choose their password. The link is valid for 24 hours.</p>
+        <p>
+          {isSuper ? 'They get' : `They will work at ${branchName} as a travel agent, and get`} an email with a link to
+          choose their password. The link is valid for 24 hours.
+        </p>
         <FormError form={form} />
         <FormInput form={form} name="fullName" label="Full name" autoComplete="off" required />
         <FormInput form={form} name="email" label="Work email" type="email" autoComplete="off" required />
-        <RoleSelect form={form} />
+        {isSuper && <RoleAndBranch form={form} branches={branches} />}
         <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
           <Button variant="secondary" onClick={close} disabled={form.formState.isSubmitting}>Cancel</Button>
           <Button type="submit" loading={form.formState.isSubmitting}>Create account</Button>
@@ -55,8 +79,13 @@ function AddStaffDialog({ open, onClose, onCreated }) {
   );
 }
 
-function EditStaffDialog({ member, onClose, onSaved }) {
-  const form = useApiForm(staffUpdateSchema, { fullName: member.fullName, role: member.role });
+function EditStaffDialog({ member, onClose, onSaved, isSuper, branches }) {
+  const form = useApiForm(
+    isSuper ? staffUpdateWithBranchSchema : staffUpdateSchema,
+    isSuper
+      ? { fullName: member.fullName, role: member.role, branchId: member.branchId ? String(member.branchId) : '' }
+      : { fullName: member.fullName },
+  );
   const onSubmit = form.submit(async (values) => {
     const r = await api(`/staff/${member.id}`, { method: 'PATCH', body: values });
     onSaved(r.staff);
@@ -64,10 +93,10 @@ function EditStaffDialog({ member, onClose, onSaved }) {
   return (
     <Modal open onClose={onClose} title={`Edit ${member.fullName}`} dismissible={!form.formState.isSubmitting}>
       <form onSubmit={onSubmit} className="mt-4 space-y-4" noValidate>
-        <p>A role change applies from their next click. The email address cannot be changed.</p>
+        <p>{isSuper ? 'A role or branch change applies from their next click. ' : ''}The email address cannot be changed.</p>
         <FormError form={form} />
         <FormInput form={form} name="fullName" label="Full name" autoComplete="off" required />
-        <RoleSelect form={form} />
+        {isSuper && <RoleAndBranch form={form} branches={branches} />}
         <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
           <Button variant="secondary" onClick={onClose} disabled={form.formState.isSubmitting}>Cancel</Button>
           <Button type="submit" loading={form.formState.isSubmitting}>Save changes</Button>
@@ -79,8 +108,11 @@ function EditStaffDialog({ member, onClose, onSaved }) {
 
 export default function Staff() {
   const { user } = useAuth();
+  const isSuper = user.role === 'SUPER_ADMIN';
   const toast = useToast();
   const [state, setState] = useState({ loading: true, error: null, staff: [] });
+  const [branches, setBranches] = useState([]);
+  const [branchFilter, setBranchFilter] = useState('');
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(null);
   const [deactivating, setDeactivating] = useState(null);
@@ -88,11 +120,21 @@ export default function Staff() {
 
   const load = useCallback(() => {
     setState((s) => ({ ...s, loading: true, error: null }));
-    api('/staff')
+    api(branchFilter ? `/staff?branchId=${branchFilter}` : '/staff')
       .then((r) => setState({ loading: false, error: null, staff: r.staff }))
       .catch((err) => setState({ loading: false, error: err.message, staff: [] }));
-  }, []);
+  }, [branchFilter]);
   useEffect(load, [load]);
+
+  useEffect(() => {
+    if (!isSuper) return;
+    api('/branches')
+      .then((r) => setBranches(r.branches))
+      .catch(() => toast.error('Branches not loaded', 'Refresh the page to choose a branch.'));
+  }, [isSuper, toast]);
+
+  // A branch administrator manages only agents; the server says the same.
+  const canManage = (m) => isSuper || m.role === 'AGENT';
 
   const replace = (updated) => setState((s) => ({ ...s, staff: s.staff.map((m) => (m.id === updated.id ? updated : m)) }));
 
@@ -134,13 +176,16 @@ export default function Staff() {
       ),
     },
     { key: 'role', header: 'Role', render: (m) => roleLabel[m.role] },
+    ...(isSuper
+      ? [{ key: 'branch', header: 'Branch', render: (m) => (m.role === 'SUPER_ADMIN' ? 'All branches' : (m.branch?.name ?? '–')) }]
+      : []),
     { key: 'status', header: 'Status', render: (m) => <StatusBadge member={m} /> },
     {
       key: 'actions',
       header: 'Actions',
       align: 'right',
       render: (m) =>
-        m.status === 'DEACTIVATED' ? (
+        m.status === 'DEACTIVATED' || !canManage(m) ? (
           <span className="text-xs text-primary-400">No actions</span>
         ) : (
           <span className="inline-flex gap-2">
@@ -163,10 +208,22 @@ export default function Staff() {
           <p className="eyebrow text-accent-700">Administration</p>
           <h1 className="mt-2 text-4xl">Staff accounts</h1>
           <p className="mt-2 max-w-xl text-primary-600">
-            Travel agents and administrators who can use the staff area. Deactivated people cannot log in.
+            {isSuper
+              ? 'Everyone who can use the staff area, in every branch. Deactivated people cannot log in.'
+              : `The team at ${user.branchName}. You can add and manage its travel agents; a super admin manages administrators.`}
           </p>
         </div>
-        <Button onClick={() => setAdding(true)}>Add staff member</Button>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+          {isSuper && (
+            <Select
+              label="Show"
+              value={branchFilter}
+              onChange={(e) => setBranchFilter(e.target.value)}
+              options={[{ value: '', label: 'All branches' }, ...branches.map((b) => ({ value: String(b.id), label: b.name }))]}
+            />
+          )}
+          <Button onClick={() => setAdding(true)}>{isSuper ? 'Add staff member' : 'Add travel agent'}</Button>
+        </div>
       </header>
 
       {state.loading ? (
@@ -180,6 +237,9 @@ export default function Staff() {
       )}
 
       <AddStaffDialog
+        isSuper={isSuper}
+        branches={branches}
+        branchName={user.branchName}
         open={adding}
         onClose={() => setAdding(false)}
         onCreated={(r) => {
@@ -192,6 +252,8 @@ export default function Staff() {
 
       {editing && (
         <EditStaffDialog
+          isSuper={isSuper}
+          branches={branches}
           member={editing}
           onClose={() => setEditing(null)}
           onSaved={(updated) => {

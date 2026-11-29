@@ -52,8 +52,8 @@ module.exports = {
 
   // ---------- Staff accounts (FR-ACC-06) ----------
 
-  listStaff: handle(async (_req, res) => {
-    res.json({ staff: await service.listStaff() });
+  listStaff: handle(async (req, res) => {
+    res.json({ staff: await service.listStaff(actor(req), req.query) });
   }),
 
   createStaff: handle(async (req, res) => {
@@ -81,6 +81,31 @@ module.exports = {
     res.json({ message: 'A new invitation email is on its way. The link is valid for 24 hours.' });
   }),
 
+  // ---------- Branches ----------
+
+  listBranches: handle(async (req, res) => {
+    res.json({ branches: await service.listBranches(actor(req)) });
+  }),
+
+  createBranch: handle(async (req, res) => {
+    const branch = await service.createBranch(req.body, actor(req));
+    res.status(201).json({ branch, message: `${branch.name} is ready. Add its administrator and agents on the Staff page.` });
+  }),
+
+  updateBranch: handle(async (req, res) => {
+    res.json({ branch: await service.updateBranch(req.params.id, req.body, actor(req)) });
+  }),
+
+  deactivateBranch: handle(async (req, res) => {
+    const branch = await service.deactivateBranch(req.params.id, actor(req));
+    res.json({ branch, message: `${branch.name} is closed. Its past bookings and payments stay in the reports.` });
+  }),
+
+  reactivateBranch: handle(async (req, res) => {
+    const branch = await service.reactivateBranch(req.params.id, actor(req));
+    res.json({ branch, message: `${branch.name} is open again.` });
+  }),
+
   logout: handle(async (req, res) => {
     if (req.session) await promisify((cb) => req.session.destroy(cb));
     res.clearCookie(SESSION_COOKIE);
@@ -91,5 +116,6 @@ module.exports = {
   me: (req, res) => res.json({ user: req.user }),
 };
 
-// Who did it, for the audit events.
-const actor = (req) => ({ kind: 'STAFF', id: req.session.user.id, name: req.session.user.name });
+// Who did it: used for the permission checks (role, branch) and the audit events.
+// req.user was reloaded from the database by the session guard on this request.
+const actor = (req) => ({ kind: 'STAFF', id: req.user.id, name: req.user.name, role: req.user.role, branchId: req.user.branchId });

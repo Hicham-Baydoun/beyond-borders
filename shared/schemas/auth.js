@@ -39,12 +39,36 @@ const resend = z.object({ email });
 const resetPassword = z.object({ token: z.string().min(10).max(200), newPassword });
 
 // FR-ACC-06: staff accounts. Only staff roles; customers register themselves or are created by agents (M7).
-const staffRole = z.enum(['AGENT', 'ADMINISTRATOR'], { errorMap: () => ({ message: 'Choose Travel agent or Administrator.' }) });
+// SUPER_ADMIN works for head office and sees every branch; agents and administrators belong to one branch.
+const staffRole = z.enum(['AGENT', 'ADMINISTRATOR', 'SUPER_ADMIN'], {
+  errorMap: () => ({ message: 'Choose Travel agent, Branch administrator or Super admin.' }),
+});
 const fullName = z.string({ required_error: 'Enter the full name.' }).trim().min(2, 'Enter the full name.').max(120);
-const staffCreate = z.object({ fullName, email, role: staffRole });
+// A <select> sends '' for 'no branch'; the API also accepts null or a number.
+const branchId = z.preprocess(
+  (v) => (v === '' || v === undefined ? undefined : v === null ? null : Number(v)),
+  z.number({ invalid_type_error: 'Choose a branch.' }).int('Choose a branch.').positive('Choose a branch.').nullable().optional(),
+);
+const NEEDS_BRANCH = 'Choose the branch this person works in.';
+const needsBranch = (v) => v.role === 'SUPER_ADMIN' || v.role === undefined || Boolean(v.branchId);
+
+// Branch administrators create agents for their own branch, so their form has no branch field.
+// The server fills it in and checks every rule again.
+const staffCreate = z.object({ fullName, email, role: staffRole, branchId });
+// The super admin's form: a branch is required except for another super admin.
+const staffCreateWithBranch = staffCreate.refine(needsBranch, { message: NEEDS_BRANCH, path: ['branchId'] });
 const staffUpdate = z
-  .object({ fullName: fullName.optional(), role: staffRole.optional() })
-  .refine((v) => v.fullName !== undefined || v.role !== undefined, 'Change the name or the role, then save.');
+  .object({ fullName: fullName.optional(), role: staffRole.optional(), branchId })
+  .refine((v) => v.fullName !== undefined || v.role !== undefined || v.branchId !== undefined, 'Change the name, role or branch, then save.');
+const staffUpdateWithBranch = staffUpdate.refine(needsBranch, { message: NEEDS_BRANCH, path: ['branchId'] });
+
+// Branches (offices) of the agency, managed by the super admin.
+const branchName = z.string({ required_error: 'Enter the branch name.' }).trim().min(2, 'Enter the branch name, for example Beirut - Hamra.').max(80, 'Use at most 80 characters.');
+const city = z.string({ required_error: 'Enter the city.' }).trim().min(2, 'Enter the city.').max(80, 'Use at most 80 characters.');
+const branchCreate = z.object({ name: branchName, city });
+const branchUpdate = z
+  .object({ name: branchName.optional(), city: city.optional() })
+  .refine((v) => v.name !== undefined || v.city !== undefined, 'Change the name or the city, then save.');
 
 module.exports = {
   registerSchema: register,
@@ -54,6 +78,11 @@ module.exports = {
   resetPasswordSchema: resetPassword,
   staffCreateSchema: staffCreate,
   staffUpdateSchema: staffUpdate,
+  staffCreateWithBranchSchema: staffCreateWithBranch,
+  staffUpdateWithBranchSchema: staffUpdateWithBranch,
+  branchCreateSchema: branchCreate,
+  branchUpdateSchema: branchUpdate,
+  NEEDS_BRANCH,
   STAFF_ROLES: staffRole.options,
   newPassword,
   PASSWORD_RULE,

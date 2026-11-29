@@ -1,5 +1,6 @@
 // Holds the logged-in user, loaded from /auth/me when the app starts (FR-ACC-03).
-// user: null or { kind, id, role: 'CUSTOMER' | 'AGENT' | 'ADMINISTRATOR', name, email }
+// user: null or { kind, id, role: 'CUSTOMER' | 'AGENT' | 'ADMINISTRATOR' | 'SUPER_ADMIN', name, email,
+//                branchId, branchName } (branch is null for customers and super admins)
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api.js';
 

@@ -7,6 +7,7 @@ const { newToken, hashToken } = require('../../lib/crypto');
 const mailer = require('../../lib/mailer');
 const { Events, emit } = require('../../lib/eventBus');
 const { badRequest, unauthorized, forbidden, notFound, conflict, gone, locked } = require('../../lib/errors');
+const { NEEDS_BRANCH } = require('@bb/shared');
 const repo = require('./repository');
 
 const BCRYPT_COST = 12;
@@ -31,7 +32,8 @@ const getDummyHash = async () => (dummyHash ??= await bcrypt.hash('not-a-real-pa
 
 const addMinutes = (date, m) => new Date(date.getTime() + m * 60_000);
 
-// Shape stored in the session and returned by /auth/me. role: CUSTOMER | AGENT | ADMINISTRATOR.
+// Shape returned by /auth/me and set as req.user. role: CUSTOMER | AGENT | ADMINISTRATOR | SUPER_ADMIN.
+// branchId / branchName: the staff member's branch; null for customers and super admins.
 function sessionUser(kind, account) {
   return {
     kind,
@@ -39,6 +41,8 @@ function sessionUser(kind, account) {
     role: kind === 'STAFF' ? account.role : 'CUSTOMER',
     name: account.fullName,
     email: account.email,
+    branchId: account.branchId ?? null,
+    branchName: account.branch?.name ?? null,
   };
 }
 
@@ -223,60 +227,128 @@ async function resetPassword({ token, newPassword }) {
   emit(Events.PASSWORD_CHANGED, { kind, id: record.staffId ?? record.customerId, purpose: record.purpose });
 }
 
-// ---------- FR-ACC-06 Staff accounts (administrator only) ----------
+// ---------- FR-ACC-06 Staff accounts, and branches ----------
+//
+// Who manages whom:
+// - SUPER_ADMIN (head office): every branch and every staff account, including other super admins.
+// - ADMINISTRATOR (one branch): only the travel agents of their own branch; cannot change roles or branches.
+// - AGENT: no staff functions (the route refuses them).
+// actor: the logged-in staff member ({ id, name, role, branchId }), also used for the audit events.
 
 Object.assign(MSG, {
   staffNotFound: 'We could not find this staff account. Refresh the list and try again.',
-  notYourself: 'You cannot deactivate your own account. Ask another administrator to do it.',
-  lastAdmin: 'This is the last active administrator. Make another person an administrator first.',
+  notYourself: 'You cannot deactivate your own account. Ask another super admin to do it.',
+  lastSuperAdmin: 'This is the last active super admin. Make another person a super admin first.',
   alreadyDeactivated: 'This account is already deactivated.',
+  agentsOnly: 'Branch administrators can add and change travel agents only. Ask a super admin to change administrators.',
+  onlySuperMoves: 'Only a super admin can change a role or move someone to another branch.',
+  noBranch: 'Your account is not linked to a branch. Ask a super admin to add you to one.',
+  branchClosed: 'This branch is closed or no longer exists. Choose an open branch.',
+  branchNotFound: 'We could not find this branch. Refresh the list and try again.',
+  branchDuplicate: 'A branch with this name already exists. Choose another name.',
+  branchAlreadyClosed: 'This branch is already deactivated.',
+  branchAlreadyOpen: 'This branch is already active.',
 });
+
+const isSuper = (actor) => actor.role === 'SUPER_ADMIN';
+
+// For every module that shows branch data (bookings, payments, reports):
+// returns null when the user may see all branches, otherwise the one branch id they may see.
+//   const branchId = accounts.branchScope(req.user);
+//   const where = branchId === null ? {} : { branchId };
+function branchScope(user) {
+  if (user.role === 'SUPER_ADMIN') return null;
+  if (!user.branchId) throw forbidden(MSG.noBranch);
+  return user.branchId;
+}
 
 // Never sends the password hash out; only whether a password has been set yet.
 const staffDto = ({ passwordHash, ...s }) => ({ ...s, hasPassword: Boolean(passwordHash) });
+const fieldError = (field, message) => badRequest('Some fields are not valid. Please correct them and try again.', { [field]: [message] });
 
-async function listStaff() {
-  return (await repo.listStaff()).map(staffDto);
+// filter.branchId: a super admin may narrow the list to one branch.
+async function listStaff(actor, filter = {}) {
+  const where = isSuper(actor) ? (filter.branchId ? { branchId: filter.branchId } : {}) : { branchId: branchScope(actor) };
+  return (await repo.listStaff(where)).map(staffDto);
 }
+
+const ROLE_NAMES = { AGENT: 'travel agent', ADMINISTRATOR: 'branch administrator', SUPER_ADMIN: 'super admin' };
 
 async function sendStaffInvitation(staff) {
   const link = await issueToken('SET_PASSWORD', { staffId: staff.id }, SET_PASSWORD_HOURS * 60, '/reset-password?welcome=1');
-  const roleName = staff.role === 'ADMINISTRATOR' ? 'administrator' : 'travel agent';
+  const where = staff.branch ? ` at ${staff.branch.name}` : '';
+  const roleName = `${ROLE_NAMES[staff.role]}${where}`;
   return mailer.send({
     to: staff.email,
     subject: 'Your Beyond Borders staff account',
     text: `Hello ${staff.fullName},\n\nAn account was created for you as ${roleName}. Choose your password here:\n${link}\n\nThe link works once and expires in ${SET_PASSWORD_HOURS} hours.\n\nBeyond Borders Travel`,
-    html: `<p>Hello ${escapeHtml(staff.fullName)},</p><p>An account was created for you as ${roleName}.</p><p><a href="${link}">Choose my password</a></p><p>The link works once and expires in ${SET_PASSWORD_HOURS} hours.</p><p>Beyond Borders Travel</p>`,
+    html: `<p>Hello ${escapeHtml(staff.fullName)},</p><p>An account was created for you as ${escapeHtml(roleName)}.</p><p><a href="${link}">Choose my password</a></p><p>The link works once and expires in ${SET_PASSWORD_HOURS} hours.</p><p>Beyond Borders Travel</p>`,
   });
 }
 
-// actor: the logged-in administrator ({ id, name }), for the audit events (FR-ADM-01 listens to them).
-async function createStaff({ fullName, email, role }, actor) {
+// The branch a new or changed account ends up in. Super admins never have one; everyone else must.
+function resolveBranch(role, branchId) {
+  if (role === 'SUPER_ADMIN') return null;
+  if (!branchId) throw fieldError('branchId', NEEDS_BRANCH);
+  return branchId;
+}
+
+async function createStaff({ fullName, email, role, branchId }, actor) {
+  if (!isSuper(actor)) {
+    if (role !== 'AGENT') throw forbidden(MSG.agentsOnly);
+    branchId = branchScope(actor); // branch administrators always add to their own branch
+  }
+  branchId = resolveBranch(role, branchId);
   if (await findAccountByEmail(email)) throw conflict(MSG.duplicate.replace('Log in with it instead.', 'Use another email address.'));
   let staff;
   try {
-    staff = await repo.createStaff({ fullName, email, role, status: 'ACTIVE' });
+    staff = await repo.createStaff({ fullName, email, role, branchId, status: 'ACTIVE' });
   } catch (err) {
     if (err?.code === 'P2002') throw conflict('An account with this email already exists. Use another email address.');
     throw err;
   }
+  if (staff === 'branch_closed') throw conflict(MSG.branchClosed);
   const emailSent = await sendStaffInvitation(staff);
-  emit(Events.STAFF_CREATED, { actor, staffId: staff.id, role });
+  emit(Events.STAFF_CREATED, { actor, staffId: staff.id, role, branchId });
   return { staff: staffDto(staff), emailSent };
 }
 
-async function findStaffOrFail(id) {
+// Loads the account and checks that the actor may manage it. Other branches' staff look like they
+// do not exist, so a branch administrator learns nothing about them.
+async function findManageableStaff(id, actor) {
   const staff = await repo.findStaffById(id);
   if (!staff) throw notFound(MSG.staffNotFound);
+  if (isSuper(actor)) return staff;
+  if (staff.branchId !== branchScope(actor)) throw notFound(MSG.staffNotFound);
+  if (staff.role !== 'AGENT') throw forbidden(MSG.agentsOnly);
   return staff;
 }
 
+const changeResult = (updated) => {
+  if (updated === 'last_super_admin') throw conflict(MSG.lastSuperAdmin);
+  if (updated === 'branch_closed') throw conflict(MSG.branchClosed);
+  return updated;
+};
+
 async function updateStaff(id, changes, actor) {
-  const before = await findStaffOrFail(id);
-  const updated = await repo.changeStaffKeepingAnAdmin(id, changes);
-  if (updated === 'last_admin') throw conflict(MSG.lastAdmin);
+  const before = await findManageableStaff(id, actor);
+  const data = {};
+  if (changes.fullName !== undefined) data.fullName = changes.fullName;
+
+  const movesOrPromotes =
+    (changes.role !== undefined && changes.role !== before.role) ||
+    (changes.branchId !== undefined && changes.branchId !== before.branchId);
+  if (movesOrPromotes) {
+    if (!isSuper(actor)) throw forbidden(MSG.onlySuperMoves);
+    const role = changes.role ?? before.role;
+    const branchId = resolveBranch(role, changes.branchId !== undefined ? changes.branchId : before.branchId);
+    if (role !== before.role) data.role = role;
+    if (branchId !== before.branchId) data.branchId = branchId;
+  }
+
+  const updated = changeResult(await repo.changeStaffKeepingASuperAdmin(id, data));
   const changed = Object.fromEntries(
-    Object.entries(changes).filter(([k, v]) => before[k] !== v).map(([k, v]) => [k, { from: before[k], to: v }]),
+    Object.entries(data).filter(([k, v]) => before[k] !== v).map(([k, v]) => [k, { from: before[k], to: v }]),
   );
   if (Object.keys(changed).length) emit(Events.STAFF_UPDATED, { actor, staffId: id, changed });
   return staffDto(updated);
@@ -285,22 +357,80 @@ async function updateStaff(id, changes, actor) {
 // The deactivated user's sessions end on their next request: getSessionUser refuses any non-active account.
 async function deactivateStaff(id, actor) {
   if (id === actor.id) throw conflict(MSG.notYourself);
-  const before = await findStaffOrFail(id);
+  const before = await findManageableStaff(id, actor);
   if (before.status === 'DEACTIVATED') throw conflict(MSG.alreadyDeactivated);
-  const updated = await repo.changeStaffKeepingAnAdmin(id, { status: 'DEACTIVATED', sessionsRevokedAt: clock.now() });
-  if (updated === 'last_admin') throw conflict(MSG.lastAdmin);
+  const updated = changeResult(await repo.changeStaffKeepingASuperAdmin(id, { status: 'DEACTIVATED', sessionsRevokedAt: clock.now() }));
   emit(Events.STAFF_DEACTIVATED, { actor, staffId: id });
   return staffDto(updated);
 }
 
 // Sends a fresh set-password link, for a lost or expired invitation.
 async function resendStaffInvitation(id, actor) {
-  const staff = await findStaffOrFail(id);
+  const staff = await findManageableStaff(id, actor);
   if (staff.status !== 'ACTIVE') throw conflict('This account is deactivated, so it cannot get an invitation.');
   if (staff.passwordHash) throw conflict('This person has already set a password. They can use "Forgot password" on the login page.');
   const emailSent = await sendStaffInvitation(staff);
   emit(Events.STAFF_INVITED, { actor, staffId: id });
   return { emailSent };
+}
+
+// ---------- Branches (super admin manages; a branch administrator sees only their own) ----------
+
+const branchDto = ({ _count, ...b }) => ({ ...b, activeStaff: _count?.staff ?? 0 });
+
+const duplicateName = (err) => {
+  if (err?.code === 'P2002') throw conflict(MSG.branchDuplicate);
+  throw err;
+};
+
+async function listBranches(actor) {
+  const where = isSuper(actor) ? {} : { id: branchScope(actor) };
+  return (await repo.listBranches(where)).map(branchDto);
+}
+
+async function findBranchOrFail(id) {
+  const branch = await repo.findBranch(id);
+  if (!branch) throw notFound(MSG.branchNotFound);
+  return branch;
+}
+
+async function createBranch({ name, city }, actor) {
+  const branch = await repo.createBranch({ name, city }).catch(duplicateName);
+  emit(Events.BRANCH_CREATED, { actor, branchId: branch.id, name });
+  return branchDto(branch);
+}
+
+async function updateBranch(id, changes, actor) {
+  const before = await findBranchOrFail(id);
+  const updated = await repo.updateBranch(id, changes).catch(duplicateName);
+  const changed = Object.fromEntries(
+    Object.entries(changes).filter(([k, v]) => before[k] !== v).map(([k, v]) => [k, { from: before[k], to: v }]),
+  );
+  if (Object.keys(changed).length) emit(Events.BRANCH_UPDATED, { actor, branchId: id, changed });
+  return branchDto(updated);
+}
+
+// A branch closes only when nobody active works there; its past bookings and payments stay linked to it.
+async function deactivateBranch(id, actor) {
+  const before = await findBranchOrFail(id);
+  if (!before.active) throw conflict(MSG.branchAlreadyClosed);
+  const result = await repo.deactivateBranchIfEmpty(id);
+  if (result === 'has_staff') {
+    const n = (await repo.findBranch(id))._count.staff;
+    throw conflict(
+      `${n} active ${n === 1 ? 'person still works' : 'people still work'} at ${before.name}. Move them to another branch or deactivate them first.`,
+    );
+  }
+  emit(Events.BRANCH_DEACTIVATED, { actor, branchId: id });
+  return branchDto(result);
+}
+
+async function reactivateBranch(id, actor) {
+  const before = await findBranchOrFail(id);
+  if (before.active) throw conflict(MSG.branchAlreadyOpen);
+  const updated = await repo.updateBranch(id, { active: true });
+  emit(Events.BRANCH_REACTIVATED, { actor, branchId: id });
+  return branchDto(updated);
 }
 
 module.exports = {
@@ -316,5 +446,11 @@ module.exports = {
   updateStaff,
   deactivateStaff,
   resendStaffInvitation,
+  branchScope,
+  listBranches,
+  createBranch,
+  updateBranch,
+  deactivateBranch,
+  reactivateBranch,
   MSG,
 };

@@ -7,16 +7,27 @@ const hash = (pw) => bcrypt.hash(pw, 12);
 const d = (s) => new Date(`${s}T00:00:00Z`);
 
 async function main() {
-  await prisma.staffUser.upsert({
-    where: { email: 'fadi.aoun@bbtravel.test' },
-    update: {},
-    create: { fullName: 'Fadi Aoun', email: 'fadi.aoun@bbtravel.test', role: 'ADMINISTRATOR', passwordHash: await hash('Admin#2027') },
-  });
-  await prisma.staffUser.upsert({
-    where: { email: 'nour.saleh@bbtravel.test' },
-    update: {},
-    create: { fullName: 'Nour Saleh', email: 'nour.saleh@bbtravel.test', role: 'AGENT', passwordHash: await hash('Agent#2027') },
-  });
+  // Branches. Fadi works for head office as super admin (every branch); everyone else belongs to one branch.
+  const branch = {};
+  for (const [name, city] of [['Beirut - Hamra', 'Beirut'], ['Tripoli', 'Tripoli']]) {
+    branch[name] = await prisma.branch.upsert({ where: { name }, update: {}, create: { name, city } });
+  }
+  const staff = [
+    { fullName: 'Fadi Aoun', email: 'fadi.aoun@bbtravel.test', role: 'SUPER_ADMIN', branch: null, pw: 'Admin#2027' },
+    { fullName: 'Layla Mansour', email: 'layla.mansour@bbtravel.test', role: 'ADMINISTRATOR', branch: 'Beirut - Hamra', pw: 'Admin#2027' },
+    { fullName: 'Nour Saleh', email: 'nour.saleh@bbtravel.test', role: 'AGENT', branch: 'Beirut - Hamra', pw: 'Agent#2027' },
+    { fullName: 'Omar Itani', email: 'omar.itani@bbtravel.test', role: 'AGENT', branch: 'Tripoli', pw: 'Agent#2027' },
+  ];
+  for (const m of staff) {
+    await prisma.staffUser.upsert({
+      where: { email: m.email },
+      update: {},
+      create: {
+        fullName: m.fullName, email: m.email, role: m.role, passwordHash: await hash(m.pw),
+        branchId: m.branch ? branch[m.branch].id : null,
+      },
+    });
+  }
 
   const customers = [
     { fullName: 'Rana Khoury', email: 'rana.khoury@example.com', phone: '+961 70 123 456', pw: 'Travel2027' },

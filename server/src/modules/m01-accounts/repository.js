@@ -1,10 +1,12 @@
 // M1 Accounts and Access: database access through Prisma. Only this module's tables
-// (customer, staff_user, auth_token).
+// (customer, staff_user, branch, auth_token).
 const prisma = require('../../lib/prisma');
 
-const findStaffByEmail = (email) => prisma.staffUser.findUnique({ where: { email } });
+// Staff always come with their branch, so the session knows which branch's data they may see.
+const withBranch = { branch: { select: { id: true, name: true, active: true } } };
+const findStaffByEmail = (email) => prisma.staffUser.findUnique({ where: { email }, include: withBranch });
 const findCustomerByEmail = (email) => prisma.customer.findUnique({ where: { email } });
-const findStaffById = (id) => prisma.staffUser.findUnique({ where: { id } });
+const findStaffById = (id) => prisma.staffUser.findUnique({ where: { id }, include: withBranch });
 const findCustomerById = (id) => prisma.customer.findUnique({ where: { id } });
 
 const createCustomer = (data) => prisma.customer.create({ data });
@@ -82,22 +84,86 @@ class DeactivatedDuringReset extends Error {}
 
 // ---------- Staff accounts (FR-ACC-06) ----------
 
-const staffFields = { id: true, fullName: true, email: true, role: true, status: true, passwordHash: true, createdAt: true };
+const staffFields = {
+  id: true,
+  fullName: true,
+  email: true,
+  role: true,
+  status: true,
+  passwordHash: true,
+  createdAt: true,
+  branchId: true,
+  branch: { select: { id: true, name: true } },
+};
 
-const listStaff = () => prisma.staffUser.findMany({ select: staffFields, orderBy: [{ status: 'asc' }, { fullName: 'asc' }] });
+// where: {} for every branch, or { branchId } for one.
+const listStaff = (where = {}) =>
+  prisma.staffUser.findMany({ where, select: staffFields, orderBy: [{ status: 'asc' }, { fullName: 'asc' }] });
 
-const createStaff = (data) => prisma.staffUser.create({ data, select: staffFields });
+// Inside a staff change: the branch must exist and be active. FOR SHARE makes a branch deactivation
+// that runs at the same moment wait, so nobody is moved into a branch while it closes.
+class BranchClosed extends Error {}
+async function lockOpenBranch(tx, branchId) {
+  if (!branchId) return;
+  const rows = await tx.$queryRaw`SELECT active FROM branch WHERE id = ${branchId} FOR SHARE`;
+  if (!rows.length || !rows[0].active) throw new BranchClosed();
+}
+const branchClosed = (err) => {
+  if (err instanceof BranchClosed) return 'branch_closed';
+  throw err;
+};
 
-// Changes a staff account while keeping at least one active administrator.
-// The active administrator rows are locked (FOR UPDATE), so two admins demoting each other at the same
-// moment cannot both succeed. Returns the updated row, or 'last_admin' when the change is refused.
-async function changeStaffKeepingAnAdmin(id, data) {
+// Returns the new row, or 'branch_closed'.
+const createStaff = (data) =>
+  prisma
+    .$transaction(async (tx) => {
+      await lockOpenBranch(tx, data.branchId);
+      return tx.staffUser.create({ data, select: staffFields });
+    })
+    .catch(branchClosed);
+
+// Changes a staff account while keeping at least one active super admin.
+// The active super admin rows are locked (FOR UPDATE), so two super admins demoting each other at the same
+// moment cannot both succeed. Returns the updated row, 'last_super_admin' or 'branch_closed'.
+async function changeStaffKeepingASuperAdmin(id, data) {
+  return prisma
+    .$transaction(async (tx) => {
+      const supers = await tx.$queryRaw`
+        SELECT id FROM staff_user WHERE role = 'SUPER_ADMIN' AND status = 'ACTIVE' ORDER BY id FOR UPDATE`;
+      const removesSuper = (data.role && data.role !== 'SUPER_ADMIN') || data.status === 'DEACTIVATED';
+      if (removesSuper && supers.length === 1 && supers[0].id === id) return 'last_super_admin';
+      await lockOpenBranch(tx, data.branchId);
+      return tx.staffUser.update({ where: { id }, data, select: staffFields });
+    })
+    .catch(branchClosed);
+}
+
+// ---------- Branches ----------
+
+const branchFields = {
+  id: true,
+  name: true,
+  city: true,
+  active: true,
+  createdAt: true,
+  _count: { select: { staff: { where: { status: 'ACTIVE' } } } },
+};
+
+// where: {} for every branch, or { id } for one administrator's own branch.
+const listBranches = (where = {}) =>
+  prisma.branch.findMany({ where, select: branchFields, orderBy: [{ active: 'desc' }, { name: 'asc' }] });
+const findBranch = (id) => prisma.branch.findUnique({ where: { id }, select: branchFields });
+const createBranch = (data) => prisma.branch.create({ data, select: branchFields });
+const updateBranch = (id, data) => prisma.branch.update({ where: { id }, data, select: branchFields });
+
+// Closes a branch only if nobody active works there. The branch row is locked first, so a staff member
+// cannot be moved in while it closes (see lockOpenBranch). Returns the row or 'has_staff'.
+async function deactivateBranchIfEmpty(id) {
   return prisma.$transaction(async (tx) => {
-    const admins = await tx.$queryRaw`
-      SELECT id FROM staff_user WHERE role = 'ADMINISTRATOR' AND status = 'ACTIVE' ORDER BY id FOR UPDATE`;
-    const removesAdmin = (data.role && data.role !== 'ADMINISTRATOR') || data.status === 'DEACTIVATED';
-    if (removesAdmin && admins.length === 1 && admins[0].id === id) return 'last_admin';
-    return tx.staffUser.update({ where: { id }, data, select: staffFields });
+    await tx.$queryRaw`SELECT id FROM branch WHERE id = ${id} FOR UPDATE`;
+    const activeStaff = await tx.staffUser.count({ where: { branchId: id, status: 'ACTIVE' } });
+    if (activeStaff > 0) return 'has_staff';
+    return tx.branch.update({ where: { id }, data: { active: false }, select: branchFields });
   });
 }
 
@@ -105,7 +171,12 @@ module.exports = {
   useResetToken,
   listStaff,
   createStaff,
-  changeStaffKeepingAnAdmin,
+  changeStaffKeepingASuperAdmin,
+  listBranches,
+  findBranch,
+  createBranch,
+  updateBranch,
+  deactivateBranchIfEmpty,
   findStaffByEmail,
   findCustomerByEmail,
   findStaffById,

@@ -2,7 +2,8 @@
 // This only shapes the UI: the server checks the role on every request (FR-ACC-04).
 //
 // Public header (Layout.jsx): VISITOR and CUSTOMER.
-// Staff side menu (StaffLayout.jsx): AGENT gets the front desk; ADMINISTRATOR gets the front desk plus administration.
+// Staff side menu (StaffLayout.jsx): AGENT gets the front desk; ADMINISTRATOR (one branch) and SUPER_ADMIN
+// (head office, every branch) also get administration. An item with `roles` shows only to those roles.
 
 export const publicMenus = {
   VISITOR: [{ to: '/search', label: 'Explore trips' }],
@@ -29,6 +30,7 @@ const frontDesk = {
 const administration = {
   title: 'Administration',
   items: [
+    { to: '/admin/branches', label: 'Branches', icon: 'branch', ticket: 'Branches', built: true, roles: ['SUPER_ADMIN'] },
     { to: '/admin/catalog', label: 'Catalog', icon: 'globe', ticket: 'M2 Catalog (KAN-7)' },
     { to: '/admin/promotions', label: 'Promotions', icon: 'tag', ticket: 'FR-CAT-04 (KAN-29)' },
     { to: '/admin/staff', label: 'Staff', icon: 'badge', ticket: 'FR-ACC-06 (KAN-25)', built: true },
@@ -40,15 +42,27 @@ const administration = {
   ],
 };
 
+const forRole = (role, groups) =>
+  groups.map((g) => ({ ...g, items: g.items.filter((i) => !i.roles || i.roles.includes(role)) }));
+
 export const staffMenus = {
   AGENT: [frontDesk],
-  ADMINISTRATOR: [frontDesk, administration],
+  ADMINISTRATOR: forRole('ADMINISTRATOR', [frontDesk, administration]),
+  SUPER_ADMIN: forRole('SUPER_ADMIN', [frontDesk, administration]),
 };
 
-// Where each role lands after login and when clicking its name.
-export const roleHome = { CUSTOMER: '/my-bookings', AGENT: '/agent', ADMINISTRATOR: '/admin' };
+export const STAFF_ROLES = ['AGENT', 'ADMINISTRATOR', 'SUPER_ADMIN'];
+export const ADMIN_ROLES = ['ADMINISTRATOR', 'SUPER_ADMIN'];
 
-export const roleLabel = { CUSTOMER: 'Customer', AGENT: 'Travel agent', ADMINISTRATOR: 'Administrator' };
+// Where each role lands after login and when clicking its name.
+export const roleHome = { CUSTOMER: '/my-bookings', AGENT: '/agent', ADMINISTRATOR: '/admin', SUPER_ADMIN: '/admin' };
+
+export const roleLabel = {
+  CUSTOMER: 'Customer',
+  AGENT: 'Travel agent',
+  ADMINISTRATOR: 'Branch administrator',
+  SUPER_ADMIN: 'Super admin',
+};
 
 // Every staff page, flattened, for routes and the dashboard tiles.
 export const staffPages = [...frontDesk.items, ...administration.items];
