@@ -75,6 +75,18 @@ function createApp() {
       else clock.setNow(req.body.now);
       res.json({ now: clock.now() });
     });
+
+    // Many test cases say "run the daily job": run any M12 job now, together with the moved clock (KAN-69).
+    const scheduler = modules.find((m) => m.runJobByName);
+    api.post('/test/jobs/:name/run', async (req, res, next) => {
+      try {
+        const outcome = await scheduler.runJobByName(req.params.name);
+        if (!outcome) return res.status(404).json({ error: `No job is called ${req.params.name}. Jobs: ${scheduler.jobs.map((j) => j.name).join(', ')}.` });
+        res.status(outcome.status === 'failed' ? 500 : 200).json(outcome);
+      } catch (err) {
+        next(err);
+      }
+    });
   }
 
   for (const mod of modules) {

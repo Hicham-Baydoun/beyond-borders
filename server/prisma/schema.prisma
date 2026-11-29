@@ -255,24 +255,27 @@ model Departure {
 // ---------- Booking (M4) ----------
 
 model Booking {
-  id               Int            @id @default(autoincrement())
-  reference        String         @unique @db.Char(6) // FR-BKG-04
-  customerId       Int
-  customer         Customer       @relation(fields: [customerId], references: [id])
-  departureId      Int
-  departure        Departure      @relation(fields: [departureId], references: [id])
-  channel          BookingChannel
-  createdByStaffId Int?
-  createdByStaff   StaffUser?     @relation("BookingCreatedBy", fields: [createdByStaffId], references: [id])
-  status           BookingStatus  @default(PENDING)
-  pricePerPerson   Decimal        @db.Decimal(10, 2) // frozen at creation (BR-01)
-  totalPrice       Decimal        @db.Decimal(10, 2)
-  currency         String         @default("USD")
-  holdUntil        DateTime
-  cancelReason     String?
-  cancelledAt      DateTime?
-  createdAt        DateTime       @default(now())
-  updatedAt        DateTime       @updatedAt
+  id                Int            @id @default(autoincrement())
+  reference         String         @unique @db.Char(6) // FR-BKG-04
+  customerId        Int
+  customer          Customer       @relation(fields: [customerId], references: [id])
+  departureId       Int
+  departure         Departure      @relation(fields: [departureId], references: [id])
+  channel           BookingChannel
+  createdByStaffId  Int?
+  createdByStaff    StaffUser?     @relation("BookingCreatedBy", fields: [createdByStaffId], references: [id])
+  status            BookingStatus  @default(PENDING)
+  pricePerPerson    Decimal        @db.Decimal(10, 2) // frozen at creation (BR-01)
+  totalPrice        Decimal        @db.Decimal(10, 2)
+  currency          String         @default("USD")
+  holdUntil         DateTime
+  cancelReason      String?
+  cancelledAt       DateTime?
+  confirmedAt       DateTime? // set by the state machine; used for popularity (FR-SRC-02)
+  // Stripe Checkout Session of the latest card payment attempt (FR-PAY-01). Card data never reaches BBTMS.
+  checkoutSessionId String?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
 
   travelers Traveler[]
   payments  Payment[]

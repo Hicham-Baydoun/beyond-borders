@@ -3,4 +3,6 @@
 module.exports = {
   ...require('./schemas/auth'),
   ...require('./roles'),
+  ...require('./schemas/catalog'),
+  ...require('./schemas/booking'),
 };

@@ -3,6 +3,9 @@ require('dotenv').config();
 const { z } = require('zod');
 const { AGENCY_TIME_ZONE } = require('@bb/shared');
 
+// An empty line in .env (KEY=) means 'not set'.
+const blankIsUnset = (schema) => z.preprocess((v) => (v === '' ? undefined : v), schema);
+
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   // Default only when unset; a blank or bad value fails at startup instead of becoming port 0.
@@ -22,6 +25,9 @@ const schema = z.object({
   // The agency's local time, for rules like 'maintenance only between 00:00 and 06:00' (NFR-AVA-01).
   TIME_ZONE: z.string().default(AGENCY_TIME_ZONE),
   ALLOW_CLOCK_CONTROL: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+  // Stripe test mode (FR-PAY-01). Optional: without them, card checkout answers 'not set up' and the webhook refuses.
+  STRIPE_SECRET_KEY: blankIsUnset(z.string().startsWith('sk_', 'must start with sk_').optional()),
+  STRIPE_WEBHOOK_SECRET: blankIsUnset(z.string().startsWith('whsec_', 'must start with whsec_').optional()),
 });
 
 const parsed = schema.safeParse(process.env);
