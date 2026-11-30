@@ -31,13 +31,17 @@ const findCustomerRecord = (id) => prisma.customer.findUnique({ where: { id }, s
 const findCustomersByIds = (ids) => prisma.customer.findMany({ where: { id: { in: ids } }, select: customerFields });
 const updateCustomer = (id, data) => prisma.customer.update({ where: { id }, data, select: customerFields });
 
+// Prisma's `contains` becomes LIKE '%term%' without escaping, so a typed % or _ would match everyone.
+// Escaped here, they are letters, like in package search (m03-search/repository.js).
+const literal = (s) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
+
 // Name or email: case-insensitive partial match. digits: the term's digits when there are at least 6 (phone).
 const searchCustomers = ({ term, digits, take = 20 }) =>
   prisma.customer.findMany({
     where: {
       OR: [
-        { fullName: { contains: term, mode: 'insensitive' } },
-        { email: { contains: term, mode: 'insensitive' } },
+        { fullName: { contains: literal(term), mode: 'insensitive' } },
+        { email: { contains: literal(term), mode: 'insensitive' } },
         ...(digits ? [{ phoneDigits: { contains: digits } }] : []),
       ],
     },
