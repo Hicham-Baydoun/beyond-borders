@@ -125,7 +125,7 @@ async function placeBooking({ customerId, departureId, travelers, channel, staff
       const booking = await prisma.$transaction(async (tx) => {
         // FR-BKG-03: lock the departure, re-check it, count places with the same transaction, then insert.
         if (!(await repo.lockDeparture(tx, departureId))) throw notFound(MSG.departureNotFound);
-        bookableOrFail(await catalog().getDeparture(departureId), today);
+        bookableOrFail(await catalog().getDeparture(departureId, tx), today);
         const left = (await placesLeft([departureId], tx)).get(departureId) ?? 0;
         if (left < travelers.length) {
           throw conflict(
@@ -337,12 +337,13 @@ function assertCancellable(b, departure) {
 }
 
 // The policy in force when the booking was CREATED applies (FR-ADM-04). `db`: the caller's transaction.
-async function quoteFor(b, departure, db) {
+// rules: from policy().rulesFor(), read before any transaction starts.
+async function quoteFor(b, departure, rules, db) {
   return calculateRefund({
     amountPaid: await payments().amountPaid(b.id, db),
     departureDate: day(departure.departureDate),
     today: agencyToday(),
-    rules: await policy().rulesFor(b.createdAt),
+    rules,
   });
 }
 
@@ -351,18 +352,20 @@ async function refundQuote(reference, user) {
   const b = await findAccessible(reference, user);
   const departure = await catalog().getDeparture(b.departureId);
   assertCancellable(b, departure);
-  return quoteFor(b, departure);
+  return quoteFor(b, departure, await policy().rulesFor(b.createdAt));
 }
 
 // Cancels in one transaction (the places are free at once: places left counts only PENDING and CONFIRMED),
 // then asks M5 for the refund after the commit (a card refund calls the gateway).
+// The departure and the policy are read BEFORE the transaction: inside it, every query must use `tx`, or a busy
+// server could run out of database connections while transactions wait for a second one.
 async function cancel(reference, user, reason) {
-  const { id } = await findAccessible(reference, user);
+  const b = await findAccessible(reference, user);
   const actor = actorOf(user);
-  const outcome = await withLockedBookingById(id, async (tx, booking) => {
-    const departure = await catalog().getDeparture(booking.departureId);
+  const [departure, rules] = await Promise.all([catalog().getDeparture(b.departureId), policy().rulesFor(b.createdAt)]);
+  const outcome = await withLockedBookingById(b.id, async (tx, booking) => {
     assertCancellable(booking, departure);
-    const quote = await quoteFor(booking, departure, tx);
+    const quote = await quoteFor(booking, departure, rules, tx);
     const change = await changeStatus(tx, booking, 'CANCELLED', { cancelReason: reason });
     return { booking, quote, change };
   });

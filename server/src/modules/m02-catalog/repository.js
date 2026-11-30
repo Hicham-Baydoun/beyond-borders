@@ -48,7 +48,8 @@ const updatePackage = (id, data) => prisma.package.update({ where: { id }, data,
 
 // ---------- Departures (FR-CAT-03) ----------
 
-const findDeparture = (id) => prisma.departure.findUnique({ where: { id }, include: { package: { include: packageInclude } } });
+// db: prisma, or a transaction that must not reach for a second connection (M4 booking lock).
+const findDeparture = (id, db = prisma) => db.departure.findUnique({ where: { id }, include: { package: { include: packageInclude } } });
 const createDeparture = (packageId, d) =>
   prisma.departure.create({
     data: { packageId, departureDate: date(d.departureDate), returnDate: date(d.returnDate), totalPlaces: d.totalPlaces },

@@ -113,7 +113,8 @@ function imageExtension(buffer) {
 // files: from multer (memory storage, 5 MB each at most). All files are checked before any is saved.
 async function addPhotos(destinationId, files, actor) {
   await findDestinationOrFail(destinationId);
-  if (!files?.length) throw badRequest(MSG.noPhoto);
+  // Multer always gives an array; anything else (a tampered request) is treated as "no photo".
+  if (!Array.isArray(files) || files.length === 0) throw badRequest(MSG.noPhoto);
   const typed = files.map((f) => ({ f, ext: imageExtension(f.buffer) }));
   const wrong = typed.find((t) => !t.ext);
   if (wrong) throw badRequest(`${wrong.f.originalname}: ${MSG.photoType}`);
@@ -287,8 +288,9 @@ async function getPublicPackage(id, { includeArchived = false } = {}) {
 }
 
 // A departure with its package and destination, for booking checks (M4). Null when it does not exist.
-async function getDeparture(id) {
-  const d = await repo.findDeparture(id);
+// db: the caller's transaction when called inside one (M4 re-checks the departure under its row lock).
+async function getDeparture(id, db) {
+  const d = await repo.findDeparture(id, db);
   if (!d) return null;
   return { ...departureDto(d), package: packageDto(d.package) };
 }
