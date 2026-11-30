@@ -23,6 +23,9 @@ const STAFF_PAGES = [
   { path: '/admin/staff', heading: 'Staff accounts' },
   { path: '/admin/maintenance', heading: 'Planned maintenance' },
   { path: '/agent/customers', heading: 'Customers' },
+  { path: '/agent/bookings', heading: 'Bookings' },
+  { path: '/agent/bookings/new', heading: 'New booking' },
+  { path: '/agent/payments', heading: 'Refunds' },
 ];
 
 // The page must not be wider than the window (staff tables scroll inside their own box instead).
@@ -140,5 +143,45 @@ test.describe('booking flow (FR-SRC-01, FR-SRC-03, FR-BKG-01)', () => {
     await expect(page.getByRole('button', { name: 'Pay by card' })).toBeVisible();
     await expect(page.getByRole('cell', { name: '**567' })).toBeVisible(); // the customer sees a masked passport
     await expectNoSidewaysScroll(page);
+  });
+});
+
+test.describe('front desk (FR-BKG-07, FR-PAY-04, FR-BKG-05, FR-BKG-06)', () => {
+  test('an agent books for a customer, records cash, and the customer sees it confirmed and can cancel it', async ({ page }) => {
+    test.slow();
+    await logIn(page, E2E_AGENT);
+    await expect(page).toHaveURL(/\/agent$/);
+    await page.goto('/agent/bookings/new');
+    await page.getByLabel('Find the customer').fill(E2E_CUSTOMER.email);
+    await page.getByRole('button', { name: new RegExp(E2E_CUSTOMER.name) }).click();
+    await page.getByLabel('Destination').fill(E2E_TRIP.destination);
+    await page.getByRole('button', { name: new RegExp(E2E_TRIP.title) }).first().click();
+    await page.getByLabel('Full name, as in the passport').fill('Smoke Walk-in');
+    await page.getByLabel('Date of birth').fill('1985-02-03');
+    await page.getByLabel('Passport number').fill('WK7654321');
+    await page.getByLabel('Passport expiry date').fill('2035-01-01');
+    await page.getByRole('button', { name: 'Hold the places' }).click();
+
+    await expect(page).toHaveURL(/\/agent\/bookings\/[A-Z0-9]{6}$/);
+    const reference = page.url().slice(-6);
+    await expect(page.getByRole('cell', { name: 'WK7654321' })).toBeVisible(); // staff see the full passport
+    await expectNoSidewaysScroll(page);
+    await page.getByLabel('Receipt number').fill('R-SMOKE-1');
+    await page.getByRole('button', { name: /^Record .* and confirm$/ }).click();
+    await expect(page.getByRole('cell', { name: 'R-SMOKE-1' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Record payment' })).toHaveCount(0); // confirmed: nothing left to pay
+
+    // The customer finds it in My bookings, opens it and cancels: the refund is shown before confirming.
+    await page.context().clearCookies();
+    await logIn(page, E2E_CUSTOMER);
+    await expect(page).toHaveURL(/\/my-bookings$/); // customers land on My bookings
+    await expect(page.getByRole('heading', { level: 1, name: 'My bookings' })).toBeVisible();
+    await expectNoSidewaysScroll(page);
+    await page.getByRole('link', { name: new RegExp(`Booking ${reference}`) }).click();
+    await page.getByRole('button', { name: 'Cancel booking' }).click();
+    await expect(page.getByText(/^Refund: /)).toBeVisible();
+    await page.getByLabel('Reason').fill('Smoke test cancellation');
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancel booking' }).click();
+    await expect(page.getByText('This booking is cancelled')).toBeVisible();
   });
 });

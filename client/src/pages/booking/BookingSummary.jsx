@@ -1,10 +1,12 @@
-// /bookings/:ref: the booking after it is created, with the 15-minute countdown and "Pay by card".
-// The status only changes on the server (a signed payment webhook confirms it, FR-PAY-03).
+// /bookings/:ref: the customer's booking. While held: the 15-minute countdown and "Pay by card".
+// Afterwards: payments and refunds, traveler changes until 7 days before departure (FR-BKG-05) and cancelling
+// with the refund shown first (FR-BKG-06). The status only changes on the server (FR-PAY-03, FR-BKG-10).
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { formatDay, formatRange } from '../../lib/format.js';
-import { Alert, BookingStatusBadge, Button, Spinner, Table, formatPrice } from '../../components/ui';
+import { Alert, BookingStatusBadge, Button, Spinner, Table, formatPrice, useToast } from '../../components/ui';
+import { CancelBookingDialog, EditTravelersDialog, PaymentsTable } from './BookingActions.jsx';
 import { PayButton, mmss, useCountdown } from './payment.jsx';
 
 export function useBooking(reference) {
@@ -57,7 +59,9 @@ function PaySection({ booking }) {
 
 export default function BookingSummary() {
   const { ref } = useParams();
-  const { loading, error, booking } = useBooking(ref);
+  const { loading, error, booking, reload } = useBooking(ref);
+  const toast = useToast();
+  const [dialog, setDialog] = useState(null); // 'cancel' | 'travelers'
 
   if (loading) return <div className="flex justify-center py-16"><Spinner label="Loading your booking" /></div>;
   if (error) return <Alert tone="danger" title="We could not show this booking">{error}</Alert>;
@@ -82,7 +86,23 @@ export default function BookingSummary() {
         </Alert>
       )}
 
+      {booking.status === 'CANCELLED' && (
+        <Alert tone="warning" title="This booking is cancelled">
+          {booking.cancelReason ? `Reason: ${booking.cancelReason}. ` : ''}Any refund appears below and is paid back the same way you paid.
+        </Alert>
+      )}
+
       <PaySection booking={booking} />
+
+      {(booking.canEditTravelers || booking.canCancel) && (
+        <div className="flex flex-wrap gap-3">
+          {booking.canEditTravelers && <Button variant="secondary" onClick={() => setDialog('travelers')}>Change traveler details</Button>}
+          {booking.canCancel && <Button variant="ghost" onClick={() => setDialog('cancel')}>Cancel booking</Button>}
+        </div>
+      )}
+      {!booking.canEditTravelers && booking.status === 'CONFIRMED' && booking.daysBefore >= 0 && (
+        <p className="text-sm text-primary-600">Traveler details can be changed until 7 days before departure. For a change now, please call the agency.</p>
+      )}
 
       <section aria-labelledby="price-title" className="grid gap-6 sm:grid-cols-3">
         <h2 id="price-title" className="sr-only">Price</h2>
@@ -101,6 +121,36 @@ export default function BookingSummary() {
       </section>
 
       <Table columns={travelerColumns} rows={booking.travelers} caption="Travelers" />
+
+      {booking.payments.length > 0 && (
+        <section className="space-y-3" aria-labelledby="payments-title">
+          <h2 id="payments-title" className="text-2xl">Payments</h2>
+          <PaymentsTable payments={booking.payments} />
+        </section>
+      )}
+
+      {dialog === 'cancel' && (
+        <CancelBookingDialog
+          booking={booking}
+          onClose={() => setDialog(null)}
+          onDone={(r) => {
+            setDialog(null);
+            toast.success('Booking cancelled', r.message);
+            reload();
+          }}
+        />
+      )}
+      {dialog === 'travelers' && (
+        <EditTravelersDialog
+          booking={booking}
+          onClose={() => setDialog(null)}
+          onDone={(r) => {
+            setDialog(null);
+            toast.success('Travelers saved', r.message);
+            reload();
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -293,7 +293,18 @@ async function getDeparture(id) {
   return { ...departureDto(d), package: packageDto(d.package) };
 }
 
+// Map(id -> departure with package), for booking lists (one query for the whole page).
+async function getDepartures(ids) {
+  if (!ids.length) return new Map();
+  return new Map((await repo.findDeparturesByIds(ids)).map((d) => [d.id, { ...departureDto(d), package: packageDto(d.package) }]));
+}
+
+// Run daily by M12 with the bookings' completion job (FR-BKG-09). Returns how many departures changed.
+const markDeparted = (today = agencyToday()) => repo.markDeparted(today);
+
 module.exports = {
+  getDepartures,
+  markDeparted,
   listDestinations,
   createDestination,
   updateDestination,

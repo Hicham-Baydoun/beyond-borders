@@ -91,4 +91,5 @@ module.exports = {
   PROMOTION_TYPES,
   RETURN_AFTER,
   isoDateSchema: isoDate,
+  moneySchema: money,
 };

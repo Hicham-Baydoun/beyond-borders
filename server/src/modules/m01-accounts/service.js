@@ -462,7 +462,85 @@ async function reactivateBranch(id, actor) {
   return branchDto(updated);
 }
 
+// ---------- Customer records created by staff (FR-CUS-01, FR-CUS-02) ----------
+// M1 owns the customer table; M7 (Customers) calls these. Agent-created customers are ACTIVE at once (the agent
+// met or spoke to them) and have no password until they use the emailed link.
+
+const CUSTOMER_SET_PASSWORD_HOURS = 72;
+
+Object.assign(MSG, {
+  customerDuplicate: 'A customer with this email already exists.',
+  staffEmail: 'This email belongs to a staff account. Use the customer’s own email address.',
+  customerNotFound: 'We could not find this customer. Search again.',
+});
+
+// passwordHash never leaves M1: only whether the customer can log in online yet.
+const customerDto = ({ passwordHash, createdByStaff, ...c }) => ({ ...c, hasPassword: Boolean(passwordHash), createdBy: createdByStaff?.fullName ?? null });
+
+// A taken email: 409, with the existing customer's id so the agent's page can link to that record.
+async function assertEmailFree(email, exceptCustomerId) {
+  const found = await findAccountByEmail(email);
+  if (!found || (found.kind === 'CUSTOMER' && found.account.id === exceptCustomerId)) return;
+  if (found.kind === 'STAFF') throw conflict(MSG.staffEmail, { email: [MSG.staffEmail] });
+  throw conflict(MSG.customerDuplicate, { email: [MSG.customerDuplicate], customerId: found.account.id });
+}
+
+async function sendCustomerInvitation(customer, staff) {
+  const link = await issueToken('SET_PASSWORD', { customerId: customer.id }, CUSTOMER_SET_PASSWORD_HOURS * 60, '/reset-password?welcome=1');
+  return mailer.send({
+    to: customer.email,
+    subject: 'Your Beyond Borders account',
+    text: `Hello ${customer.fullName},\n\n${staff.name} at Beyond Borders Travel created an account for you, so you can see your bookings and documents online. Choose your password here:\n${link}\n\nThe link works once and expires in ${CUSTOMER_SET_PASSWORD_HOURS} hours.\n\nBeyond Borders Travel`,
+    html: `<p>Hello ${escapeHtml(customer.fullName)},</p><p>${escapeHtml(staff.name)} at Beyond Borders Travel created an account for you, so you can see your bookings and documents online.</p><p><a href="${link}">Choose my password</a></p><p>The link works once and expires in ${CUSTOMER_SET_PASSWORD_HOURS} hours.</p><p>Beyond Borders Travel</p>`,
+  });
+}
+
+async function createCustomerByStaff({ fullName, email, phone }, staff) {
+  await assertEmailFree(email);
+  const created = await repo
+    .createCustomer({ fullName, email, phone, phoneDigits: phone.replace(/\D/g, ''), status: 'ACTIVE', createdByStaffId: staff.id })
+    .catch(onDuplicate(MSG.customerDuplicate));
+  const emailSent = await sendCustomerInvitation(created, staff);
+  emit(Events.CUSTOMER_CREATED, { actor: staff, customerId: created.id });
+  return { customer: customerDto(await repo.findCustomerRecord(created.id)), emailSent };
+}
+
+async function getCustomer(id) {
+  const c = await repo.findCustomerRecord(id);
+  if (!c) throw notFound(MSG.customerNotFound);
+  return customerDto(c);
+}
+
+async function updateCustomer(id, changes, staff) {
+  const before = await getCustomer(id);
+  if (changes.email && changes.email !== before.email) await assertEmailFree(changes.email, id);
+  const data = { ...changes, ...(changes.phone && { phoneDigits: changes.phone.replace(/\D/g, '') }) };
+  const updated = await repo.updateCustomer(id, data).catch(onDuplicate(MSG.customerDuplicate));
+  emit(Events.CUSTOMER_CHANGED, { actor: staff, customerId: id, changes: changesFrom(before, changes) });
+  return customerDto(updated);
+}
+
+// FR-CUS-02: "khou" finds Khoury; "+961 70 123 456" and "70123456" both find the same phone.
+// An empty term lists the newest customers.
+async function searchCustomers(term = '') {
+  const t = term.trim();
+  if (!t) return (await repo.recentCustomers()).map(customerDto);
+  const digits = t.replace(/\D/g, '');
+  return (await repo.searchCustomers({ term: t, digits: digits.length >= 6 ? digits : null })).map(customerDto);
+}
+
+// Map(id -> customer) for other modules' lists (booking lists show the customer's name).
+async function customersByIds(ids) {
+  if (!ids.length) return new Map();
+  return new Map((await repo.findCustomersByIds(ids)).map((c) => [c.id, customerDto(c)]));
+}
+
 module.exports = {
+  createCustomerByStaff,
+  getCustomer,
+  updateCustomer,
+  searchCustomers,
+  customersByIds,
   register,
   confirmEmail,
   resendConfirmation,

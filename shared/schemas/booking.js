@@ -29,6 +29,25 @@ const bookingCreate = z.object({
   travelers: z.array(traveler, { required_error: TRAVELER_COUNT }).min(1, TRAVELER_COUNT).max(MAX_TRAVELERS, TRAVELER_COUNT),
 });
 
+// FR-BKG-07: an agent books for a customer they chose. Same checks as online.
+const agentBookingCreate = bookingCreate.extend({
+  customerId: z.coerce.number({ invalid_type_error: 'Choose the customer.' }).int().positive('Choose the customer.'),
+});
+
+// FR-BKG-05: the same travelers (by id) with corrected details. The count can't change.
+const travelerChange = z.object({
+  travelers: z
+    .array(traveler.extend({ id: z.coerce.number().int().positive() }), { required_error: TRAVELER_COUNT })
+    .min(1, TRAVELER_COUNT)
+    .max(MAX_TRAVELERS, TRAVELER_COUNT),
+});
+
+// FR-BKG-06: the reason is kept on the booking and on the refund record (FR-PAY-06).
+const CANCEL_REASON = 'Write a short reason for the cancellation, for example "Change of plans".';
+const bookingCancel = z.object({
+  reason: z.string({ required_error: CANCEL_REASON }).trim().min(3, CANCEL_REASON).max(300, 'Keep the reason under 300 characters.'),
+});
+
 // FR-BKG-04: 6 characters, from an alphabet without 0/O and 1/I/L.
 const reference = z
   .string()
@@ -39,6 +58,9 @@ const reference = z
 module.exports = {
   travelerSchema: traveler,
   bookingCreateSchema: bookingCreate,
+  agentBookingCreateSchema: agentBookingCreate,
+  travelerChangeSchema: travelerChange,
+  bookingCancelSchema: bookingCancel,
   bookingReferenceSchema: reference,
   MAX_TRAVELERS,
   TRAVELER_COUNT,

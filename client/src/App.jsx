@@ -26,9 +26,20 @@ import PackageDetails from './pages/trips/PackageDetails.jsx';
 import Book from './pages/booking/Book.jsx';
 import BookingSummary from './pages/booking/BookingSummary.jsx';
 import PaymentResult from './pages/booking/PaymentResult.jsx';
+import MyBookings from './pages/booking/MyBookings.jsx';
+import Customers from './pages/agent/Customers.jsx';
+import CustomerRecord from './pages/agent/CustomerRecord.jsx';
+import Bookings from './pages/agent/Bookings.jsx';
+import NewBooking from './pages/agent/NewBooking.jsx';
+import StaffBooking from './pages/agent/StaffBooking.jsx';
+import Payments from './pages/agent/Payments.jsx';
 
 // Staff pages that exist. Every other menu entry shows ComingSoon with its Jira ticket.
 const builtPages = {
+  '/agent/customers': <Customers />,
+  '/agent/bookings': <Bookings />,
+  '/agent/bookings/new': <NewBooking />,
+  '/agent/payments': <Payments />,
   '/admin/branches': <Branches />,
   '/admin/catalog': <Catalog />,
   '/admin/staff': <Staff />,
@@ -64,7 +75,7 @@ export default function App() {
         <Route path="reset-password" element={<ResetPassword />} />
         <Route path="credits" element={<Credits />} />
         <Route element={<RequireRole roles={['CUSTOMER']} />}>
-          <Route path="my-bookings" element={Soon('My bookings', 'M4 Booking (KAN-9)')} />
+          <Route path="my-bookings" element={<MyBookings />} />
           <Route path="bookings/:ref" element={<BookingSummary />} />
           <Route path="payment/success" element={<PaymentResult outcome="success" />} />
           <Route path="payment/cancelled" element={<PaymentResult outcome="cancelled" />} />
@@ -80,6 +91,8 @@ export default function App() {
       <Route element={<RequireRole roles={STAFF_ROLES} standalone />}>
         <Route element={<StaffLayout />}>
           <Route path="agent" element={<Dashboard />} />
+          <Route path="agent/customers/:id" element={<CustomerRecord />} />
+          <Route path="agent/bookings/:ref" element={<StaffBooking />} />
           {staffPages.filter((p) => p.to.startsWith('/agent/')).map(route)}
           <Route element={<RequireRole roles={ADMIN_ROLES} />}>
             <Route path="admin" element={<Dashboard />} />

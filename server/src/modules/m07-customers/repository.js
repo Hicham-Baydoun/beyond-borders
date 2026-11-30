@@ -1,5 +1,3 @@
-// M7 Customers: database access through Prisma. Only this module's tables.
-// eslint-disable-next-line no-unused-vars
-const prisma = require('../../lib/prisma');
-
+// M7 Customers: no tables of its own. The customer table belongs to M1 and is reached through
+// accounts' service (see service.js), so this module has no database access.
 module.exports = {};

@@ -3,6 +3,7 @@
 const request = require('supertest');
 const bcrypt = require('bcryptjs');
 const prisma = require('../src/lib/prisma');
+const { protectPassport } = require('../src/lib/passport');
 
 const PW = 'Travel#2027';
 const day = (s) => new Date(`${s}T00:00:00Z`);
@@ -59,7 +60,7 @@ function fixtures(tag) {
 
   // A booking written straight to the database (for places-left and payment tests).
   let refN = 0;
-  async function booking({ departure, customerId, status = 'PENDING', travelers = 1, holdUntil = new Date(Date.now() + 15 * 60_000), total = 650 }) {
+  async function booking({ departure, customerId, status = 'PENDING', travelers = 1, holdUntil = new Date(Date.now() + 15 * 60_000), total = 650, channel = 'ONLINE', createdByStaffId = null }) {
     refN += 1;
     const reference = `${tag.slice(0, 2).toUpperCase()}${String(refN).padStart(2, '0')}${Math.random().toString(36).slice(2, 4).toUpperCase()}`.slice(0, 6);
     return prisma.booking.create({
@@ -67,7 +68,8 @@ function fixtures(tag) {
         reference,
         customerId,
         departureId: departure.id,
-        channel: 'ONLINE',
+        channel,
+        createdByStaffId,
         status,
         pricePerPerson: total / travelers,
         totalPrice: total,
@@ -76,8 +78,7 @@ function fixtures(tag) {
           create: Array.from({ length: travelers }, (_, i) => ({
             fullName: `Traveler ${i + 1}`,
             dateOfBirth: day('1990-01-01'),
-            passportNoEncrypted: 'x',
-            passportLast3: '123',
+            ...protectPassport(`LR10${i}8123`),
             passportExpiry: day('2030-01-01'),
           })),
         },
@@ -87,6 +88,7 @@ function fixtures(tag) {
 
   async function cleanup() {
     const where = { customer: { email: { endsWith: domain } } };
+    await prisma.authToken.deleteMany({ where: { OR: [{ customer: { email: { endsWith: domain } } }, { staff: { email: { endsWith: domain } } }] } });
     await prisma.payment.deleteMany({ where: { booking: where } });
     await prisma.booking.deleteMany({ where });
     const pkgs = { package: { title: { endsWith: label } } };
@@ -97,6 +99,8 @@ function fixtures(tag) {
     await prisma.package.deleteMany({ where: { title: { endsWith: label } } });
     await prisma.photo.deleteMany({ where: { destination: { name: { endsWith: label } } } });
     await prisma.destination.deleteMany({ where: { name: { endsWith: label } } });
+    await prisma.payment.deleteMany({ where: { booking: { createdByStaff: { email: { endsWith: domain } } } } });
+    await prisma.booking.deleteMany({ where: { createdByStaff: { email: { endsWith: domain } } } });
     await prisma.customer.deleteMany({ where: { email: { endsWith: domain } } });
     await prisma.staffUser.deleteMany({ where: { email: { endsWith: domain } } });
   }

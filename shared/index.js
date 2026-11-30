@@ -5,4 +5,6 @@ module.exports = {
   ...require('./roles'),
   ...require('./schemas/catalog'),
   ...require('./schemas/booking'),
+  ...require('./schemas/payment'),
+  ...require('./schemas/customer'),
 };

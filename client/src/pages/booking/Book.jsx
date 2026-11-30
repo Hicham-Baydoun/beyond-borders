@@ -3,7 +3,7 @@
 // places left (with a row lock), passports valid until the return date, the price (BR-01).
 import { useEffect, useState } from 'react';
 import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { MAX_TRAVELERS, bookingCreateSchema } from '@bb/shared';
+import { MAX_TRAVELERS, agentBookingCreateSchema, bookingCreateSchema } from '@bb/shared';
 import { api } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { formatRange } from '../../lib/format.js';
@@ -14,7 +14,7 @@ import { FormError, FormInput } from '../../components/ui/FormField.jsx';
 const blankTraveler = { fullName: '', dateOfBirth: '', passportNo: '', passportExpiry: '' };
 const countOptions = Array.from({ length: MAX_TRAVELERS }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }));
 
-function TravelerFields({ form, index }) {
+export function TravelerFields({ form, index, passportHint }) {
   const name = (field) => `travelers.${index}.${field}`;
   return (
     <fieldset className="border border-primary-900/10 bg-surface p-5">
@@ -22,17 +22,23 @@ function TravelerFields({ form, index }) {
       <div className="grid gap-4 sm:grid-cols-2">
         <FormInput form={form} name={name('fullName')} label="Full name, as in the passport" autoComplete={index === 0 ? 'name' : 'off'} required />
         <FormInput form={form} name={name('dateOfBirth')} label="Date of birth" type="date" required />
-        <FormInput form={form} name={name('passportNo')} label="Passport number" autoComplete="off" required />
+        <FormInput form={form} name={name('passportNo')} label="Passport number" autoComplete="off" hint={passportHint} required />
         <FormInput form={form} name={name('passportExpiry')} label="Passport expiry date" type="date" hint="Must be valid until you come back." required />
       </div>
     </fieldset>
   );
 }
 
-function BookingForm({ departure, initialCount }) {
+// Also used by the agent's New booking page (FR-BKG-07): with customerId the booking is made for that customer,
+// and onBooked receives the API answer instead of going to the customer's booking page.
+export function BookingForm({ departure, initialCount, customerId, onBooked, holdNote }) {
   const navigate = useNavigate();
   const count = Math.min(Math.max(initialCount, 1), Math.min(MAX_TRAVELERS, departure.placesLeft));
-  const form = useApiForm(bookingCreateSchema, { departureId: departure.id, travelers: Array.from({ length: count }, () => ({ ...blankTraveler })) });
+  const travelersInit = Array.from({ length: count }, () => ({ ...blankTraveler }));
+  const form = useApiForm(
+    customerId ? agentBookingCreateSchema : bookingCreateSchema,
+    customerId ? { customerId, departureId: departure.id, travelers: travelersInit } : { departureId: departure.id, travelers: travelersInit },
+  );
   const [travelerCount, setTravelerCount] = useState(count);
   const maxCount = Math.min(MAX_TRAVELERS, departure.placesLeft);
   const fields = Array.from({ length: travelerCount }, (_, i) => i);
@@ -47,6 +53,7 @@ function BookingForm({ departure, initialCount }) {
 
   const onSubmit = form.submit(async (values) => {
     const r = await api('/bookings', { method: 'POST', body: values });
+    if (onBooked) return onBooked(r);
     navigate(`/bookings/${r.booking.reference}`, { replace: true });
   });
 
@@ -86,8 +93,8 @@ function BookingForm({ departure, initialCount }) {
             <dd className="font-sans text-2xl font-semibold tabular-nums">{formatPrice(total)}</dd>
           </div>
         </dl>
-        <p className="text-xs text-primary-500">Your places are held for 15 minutes once you continue. You pay the full amount by card on the next step.</p>
-        <Button type="submit" className="w-full" loading={form.formState.isSubmitting}>Continue to payment</Button>
+        <p className="text-xs text-primary-500">{holdNote ?? 'Your places are held for 15 minutes once you continue. You pay the full amount by card on the next step.'}</p>
+        <Button type="submit" className="w-full" loading={form.formState.isSubmitting}>{customerId ? 'Hold the places' : 'Continue to payment'}</Button>
       </aside>
     </form>
   );

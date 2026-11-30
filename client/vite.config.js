@@ -31,7 +31,8 @@ export default defineConfig({
   },
   optimizeDeps: {
     include: ['@bb/shared'],
-    esbuildOptions: { define: { __BB_SHARED_VERSION__: JSON.stringify(sharedFingerprint().slice(0, 12)) } },
+    // Vite 8 builds its cache key from optimizeDeps.rolldownOptions (esbuildOptions is no longer part of it).
+    rolldownOptions: { transform: { define: { __BB_SHARED_VERSION__: JSON.stringify(sharedFingerprint().slice(0, 12)) } } },
   },
   build: { commonjsOptions: { include: [/shared/, /node_modules/] } },
 });

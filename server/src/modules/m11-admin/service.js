@@ -81,7 +81,26 @@ async function recordActualMaintenance(id, { actualStart, actualEnd }) {
   };
 }
 
+// ---------- Cancellation policy (Table 20) ----------
+// A booking keeps the policy that was in force when it was CREATED (FR-ADM-04): a later change never
+// lowers or raises the refund of an existing booking. Editing the policy is FR-ADM-04 (KAN-67).
+
+// SRS Table 20, used only if the table is empty (a fresh database before `db:seed`).
+const DEFAULT_RULES = Object.freeze([
+  { minDaysBefore: 30, maxDaysBefore: null, refundPercent: 90 },
+  { minDaysBefore: 15, maxDaysBefore: 29, refundPercent: 50 },
+  { minDaysBefore: 0, maxDaysBefore: 14, refundPercent: 0 },
+]);
+
+async function rulesFor(bookingCreatedAt) {
+  const rows = await repo.findRulesAt(bookingCreatedAt);
+  const rules = rows.length ? rows : DEFAULT_RULES;
+  return rules.map(({ minDaysBefore, maxDaysBefore, refundPercent }) => ({ minDaysBefore, maxDaysBefore, refundPercent }));
+}
+
 module.exports = {
+  rulesFor,
+  DEFAULT_RULES,
   scheduleMaintenance,
   listMaintenance,
   upcomingMaintenance,

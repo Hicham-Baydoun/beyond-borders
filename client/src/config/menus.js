@@ -23,10 +23,10 @@ export const publicMenus = {
 const frontDesk = {
   title: 'Front desk',
   items: [
-    { to: '/agent/customers', label: 'Customers', icon: 'people', ticket: 'M7 Customers (KAN-12)' },
-    { to: '/agent/bookings', label: 'Bookings', icon: 'ticket', ticket: 'M4 Booking (KAN-9)' },
-    { to: '/agent/bookings/new', label: 'New booking', icon: 'plus', ticket: 'FR-BKG-07 (KAN-41)' },
-    { to: '/agent/payments', label: 'Payments', icon: 'card', ticket: 'M5 Payment (KAN-10)' },
+    { to: '/agent/customers', label: 'Customers', icon: 'people', ticket: 'M7 Customers (KAN-12)', built: true },
+    { to: '/agent/bookings', label: 'Bookings', icon: 'ticket', ticket: 'M4 Booking (KAN-9)', built: true },
+    { to: '/agent/bookings/new', label: 'New booking', icon: 'plus', ticket: 'FR-BKG-07 (KAN-41)', built: true },
+    { to: '/agent/payments', label: 'Refunds', icon: 'card', ticket: 'M5 Payment (KAN-10)', built: true },
     { to: '/agent/reviews', label: 'Reviews', icon: 'star', ticket: 'M9 Reviews (KAN-14)' },
   ],
 };

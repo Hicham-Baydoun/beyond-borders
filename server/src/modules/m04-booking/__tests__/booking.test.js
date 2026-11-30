@@ -106,11 +106,12 @@ describe('FR-BKG-01 online booking', () => {
     expect(row.passportNoEncrypted).not.toContain('1048372');
   });
 
-  test('TC-BKG-01-02: without a session the API answers 401; staff cannot book online', async () => {
+  test('TC-BKG-01-02: without a session the API answers 401; staff must name the customer they book for', async () => {
     const t = await f.trip();
     await request(app).post('/api/v1/bookings').send({ departureId: t.departure.id, travelers: travelers(1) }).expect(401);
     const agent = await f.loggedIn(app, await f.staff('AGENT'));
-    await agent.post('/api/v1/bookings').send({ departureId: t.departure.id, travelers: travelers(1) }).expect(403);
+    const res = await agent.post('/api/v1/bookings').send({ departureId: t.departure.id, travelers: travelers(1) }).expect(400);
+    expect(res.body.details.customerId).toEqual(['Choose the customer.']);
   });
 
   test('TC-BKG-01-03: 0 travelers is refused, 1 and 9 are accepted, 10 is refused', async () => {

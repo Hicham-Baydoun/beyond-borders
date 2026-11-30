@@ -63,6 +63,13 @@ const updateDeparture = (id, d) =>
     },
   });
 
+const findDeparturesByIds = (ids) =>
+  prisma.departure.findMany({ where: { id: { in: ids } }, include: { package: { include: packageInclude } } });
+
+// Figure 13: an OPEN departure becomes DEPARTED on its departure date (no new bookings or cancellations).
+const markDeparted = async (today) =>
+  (await prisma.departure.updateMany({ where: { status: 'OPEN', departureDate: { lte: date(today) } }, data: { status: 'DEPARTED' } })).count;
+
 // For pricing many departures at once: each departure with its package price and promotions.
 const departuresForPricing = (ids) =>
   prisma.departure.findMany({
@@ -103,6 +110,8 @@ module.exports = {
   createPackage,
   updatePackage,
   findDeparture,
+  findDeparturesByIds,
+  markDeparted,
   createDeparture,
   updateDeparture,
   departuresForPricing,

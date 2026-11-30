@@ -32,4 +32,13 @@ const listUpcomingNotices = (now, until) =>
 
 const updateNotice = (id, data) => prisma.maintenanceNotice.update({ where: { id }, data, select: noticeFields });
 
-module.exports = { createNotice, findNotice, listNotices, listUpcomingNotices, updateNotice };
+// ---------- Cancellation policy (Table 20, FR-ADM-04) ----------
+
+// The rule set in force at `at`: every row sharing the latest validFrom that is not after `at`.
+async function findRulesAt(at) {
+  const latest = await prisma.cancellationRule.findFirst({ where: { validFrom: { lte: at } }, orderBy: { validFrom: 'desc' }, select: { validFrom: true } });
+  if (!latest) return [];
+  return prisma.cancellationRule.findMany({ where: { validFrom: latest.validFrom }, orderBy: { minDaysBefore: 'desc' } });
+}
+
+module.exports = { createNotice, findNotice, listNotices, listUpcomingNotices, updateNotice, findRulesAt };

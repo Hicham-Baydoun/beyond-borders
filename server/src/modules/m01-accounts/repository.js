@@ -23,6 +23,31 @@ async function findStaffForSession(id) {
 
 const createCustomer = (data) => prisma.customer.create({ data });
 
+// ---------- Customer records for staff (FR-CUS-01, FR-CUS-02) ----------
+
+const customerFields = { id: true, fullName: true, email: true, phone: true, status: true, passwordHash: true, createdAt: true, createdByStaff: { select: { fullName: true } } };
+
+const findCustomerRecord = (id) => prisma.customer.findUnique({ where: { id }, select: customerFields });
+const findCustomersByIds = (ids) => prisma.customer.findMany({ where: { id: { in: ids } }, select: customerFields });
+const updateCustomer = (id, data) => prisma.customer.update({ where: { id }, data, select: customerFields });
+
+// Name or email: case-insensitive partial match. digits: the term's digits when there are at least 6 (phone).
+const searchCustomers = ({ term, digits, take = 20 }) =>
+  prisma.customer.findMany({
+    where: {
+      OR: [
+        { fullName: { contains: term, mode: 'insensitive' } },
+        { email: { contains: term, mode: 'insensitive' } },
+        ...(digits ? [{ phoneDigits: { contains: digits } }] : []),
+      ],
+    },
+    select: customerFields,
+    orderBy: { fullName: 'asc' },
+    take,
+  });
+
+const recentCustomers = (take = 20) => prisma.customer.findMany({ select: customerFields, orderBy: { createdAt: 'desc' }, take });
+
 // kind: 'CUSTOMER' | 'STAFF'
 function updateAccount(kind, id, data) {
   const table = kind === 'STAFF' ? prisma.staffUser : prisma.customer;
@@ -219,6 +244,11 @@ module.exports = {
   findStaffForSession,
   findCustomerById,
   createCustomer,
+  findCustomerRecord,
+  findCustomersByIds,
+  updateCustomer,
+  searchCustomers,
+  recentCustomers,
   updateAccount,
   addFailedLogin,
   clearExpiredLock,

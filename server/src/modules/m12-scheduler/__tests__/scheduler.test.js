@@ -13,9 +13,16 @@ describe('M12 scheduler', () => {
   });
 
   test('a job whose service is not built yet is skipped and names its ticket', async () => {
-    const res = await request(app).post('/api/v1/test/jobs/expire-holds/run').expect(200);
-    expect(res.body).toMatchObject({ name: 'expire-holds', status: 'skipped' });
-    expect(res.body.result.skipped).toMatch(/KAN-42/);
+    const res = await request(app).post('/api/v1/test/jobs/retry-emails/run').expect(200);
+    expect(res.body).toMatchObject({ name: 'retry-emails', status: 'skipped' });
+    expect(res.body.result.skipped).toMatch(/KAN-56/);
+  });
+
+  test('built jobs run and report what they changed (KAN-42, KAN-43)', async () => {
+    const expire = await request(app).post('/api/v1/test/jobs/expire-holds/run').expect(200);
+    expect(expire.body).toMatchObject({ status: 'done', result: { expired: expect.any(Number) } });
+    const complete = await request(app).post('/api/v1/test/jobs/complete-bookings/run').expect(200);
+    expect(complete.body).toMatchObject({ status: 'done', result: { completed: expect.any(Number), departed: expect.any(Number) } });
   });
 
   test('an unknown job is 404 and lists the real ones', async () => {
